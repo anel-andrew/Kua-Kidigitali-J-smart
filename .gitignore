@@ -168,3 +168,6 @@ venv/
 htmlcov/
 .coverage
 .coverage.*
+
+# Local file storage (backend dev/test uploads)
+backend/var/

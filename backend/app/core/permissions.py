@@ -206,3 +206,18 @@ def require_roles(*roles: UserRole) -> Callable[..., AnyUser]:
         return actor
 
     return _dependency
+
+
+async def get_optional_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
+    db: DbSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AnyUser | None:
+    """Resolve the caller if a bearer token is sent; anonymous callers get None.
+
+    A token that is sent but invalid is still rejected with 401.
+    """
+    if credentials is None:
+        return None
+    auth = await get_authenticated_session(credentials, db, settings)
+    return auth.user

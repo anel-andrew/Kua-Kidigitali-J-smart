@@ -34,17 +34,18 @@ Frontend ↔ backend: register, login, refresh, role-based routing, tutor scope.
 
 ## Slice 2: Course (BE-02, BE-03, BE-04, BE-08 free path)
 Create a draft → add units and resources → publish → catalogue preview → free enrolment → sequential completion.
-- [ ] `courses`, `course_versions`, `course_tutors`, `units`, `resources`, `tools`, `unit_tools`, `files`, `enrollments`, `unit_progress`
-- [ ] Course, version, unit, resource and tool endpoints; `GET /staff/courses`; `PUT /courses/{id}/tutors`
-- [ ] File upload → validation/quarantine → `ready`; `GET /files/{id}`; signed `GET /files/{id}/access`
-- [ ] `POST /versions/{id}/enroll` (free), `GET /me/enrollments`, `POST /units/{id}/complete`
+- [x] `courses`, `course_versions`, `course_tutors`, `units`, `resources`, `tools`, `unit_tools`, `files`, `enrollments`, `unit_progress`
+- [x] Course, version, unit, resource and tool endpoints; `GET /staff/courses`; `PUT /courses/{id}/tutors`
+- [x] File upload → validation/quarantine → `ready`; `GET /files/{id}`; signed `GET /files/{id}/access`
+- [x] `POST /versions/{id}/enroll` (free), `GET /me/enrollments`, `POST /units/{id}/complete`
+- [x] Unit completion checks content only for now; required-assessment checks join in Slice 3. The `GET /versions/{id}/learners` staff views move to Slice 6 with analytics
 - **Acceptance tests**
-  - [ ] standalone publishes only with exactly one unit; unique unit position per version
-  - [ ] unsupported resource type rejected; invalid URL rejected
-  - [ ] a direct request for a locked resource is denied
-  - [ ] a tutor cannot modify a course they are not assigned to
-  - [ ] foreign or unsafe file rejected; expired URL fails; no cross-learner file access
-  - [ ] free enrolment is idempotent; optional units never block completion
+  - [x] standalone publishes only with exactly one unit; unique unit position per version
+  - [x] unsupported resource type rejected; invalid URL rejected
+  - [x] a direct request for a locked resource is denied
+  - [x] a tutor cannot modify a course they are not assigned to
+  - [x] foreign or unsafe file rejected; expired URL fails; no cross-learner file access
+  - [x] free enrolment is idempotent; optional units never block completion
 
 ## Slice 3: Assessment (BE-05, BE-06, BE-07, BE-11)
 MCQ correct-set grading, practical upload, review draft → publish, gradebook, notifications.

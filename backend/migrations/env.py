@@ -7,10 +7,10 @@ from sqlalchemy import engine_from_config, pool
 from sqlalchemy.engine import Connection
 
 from app.core.config import get_settings
-from app.database.base import Base
 
 # Import models so Base.metadata is populated for autogenerate and target_metadata checks.
-from app.modules.auth import models as _auth_models  # noqa: F401
+from app.database import models as _models  # noqa: F401  (registers every model)
+from app.database.base import Base
 
 config = context.config
 

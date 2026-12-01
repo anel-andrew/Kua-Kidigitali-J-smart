@@ -241,7 +241,7 @@ sequenceDiagram
 - **Authorization:** check role, ownership, entitlement and sequence on every request, before any mutation.
 - **Idempotency:** the `Idempotency-Key` header on `POST /payments` and `POST /assessments/{id}/submissions`. Webhook replay is guarded by `provider_event_id`.
 - **Concurrency:** row locks for version-number allocation and the attempt counter. Unique constraints are the last line of defence.
-- **Files:** `pending → ready | failed`. Files are usable only when `ready`. The frontend polls `GET /files/{id}`.
+- **Files:** `pending → ready | failed`. Files are usable only when `ready`. The frontend polls `GET /files/{id}`. Storage sits behind the `ObjectStorage` interface; the current `LocalDiskStorage` serves private files only via signed, expiring `/files/{id}/content` links (MEMORY D13).
 - **Notifications:** created in the same transaction as the event that triggers them, deduped by `dedupe_key`, and retried on failure.
 - **Logging:** no secrets, tokens, password hashes or raw private learner content.
 - **OpenAPI:** generated from FastAPI. The OpenAPI JSON and the generated TypeScript types are committed to the repo.

@@ -4,6 +4,10 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app.modules.auth.router import auth_router, me_router, users_router
+from app.modules.content.router import router as content_router
+from app.modules.courses.router import router as courses_router
+from app.modules.files.router import router as files_router
+from app.modules.progress.router import router as progress_router
 
 
 class HealthResponse(BaseModel):
@@ -26,3 +30,7 @@ async def health_check_v1() -> HealthResponse:
 api_v1_router.include_router(auth_router)
 api_v1_router.include_router(me_router)
 api_v1_router.include_router(users_router)
+api_v1_router.include_router(courses_router)
+api_v1_router.include_router(content_router)
+api_v1_router.include_router(files_router)
+api_v1_router.include_router(progress_router)
