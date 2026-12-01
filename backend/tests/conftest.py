@@ -25,16 +25,16 @@ from app.database.session import engine_kwargs_for, get_db
 from app.main import create_app
 from app.modules.auth.models import User
 
+if sys.platform == "win32":
+    # Defined only on Windows: pytest-asyncio rejects an implemented hook that returns None,
+    # and without the hook other platforms keep the plugin's default event loop.
+    def pytest_asyncio_loop_factories(config: Any, item: Any) -> dict[str, Any]:
+        """Run async tests on a SelectorEventLoop on Windows.
 
-def pytest_asyncio_loop_factories(config: Any, item: Any) -> dict[str, Any] | None:
-    """Run async tests on a SelectorEventLoop on Windows.
-
-    psycopg's async mode does not support the Windows default ProactorEventLoop, so tests
-    against PostgreSQL (TEST_DATABASE_URL) would otherwise fail on Windows.
-    """
-    if sys.platform == "win32":
+        psycopg's async mode does not support the Windows default ProactorEventLoop, so tests
+        against PostgreSQL (TEST_DATABASE_URL) would otherwise fail on Windows.
+        """
         return {"selector": asyncio.SelectorEventLoop}
-    return None
 
 
 @pytest.fixture
