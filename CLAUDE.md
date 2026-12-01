@@ -43,7 +43,7 @@ pytest tests/test_auth_acceptance.py::test_learner_cannot_self_promote   # a sin
 TEST_DATABASE_URL=postgresql+psycopg://USER@localhost:5432/kk_test pytest  # same suite on PostgreSQL
 ruff check . && ruff format --check .                           # lint + format
 python scripts/export_openapi.py                                # regenerate docs/openapi.json
-npx openapi-typescript ../docs/openapi.json -o ../docs/api-types.d.ts   # regenerate TS types
+npx openapi-typescript@7.13.0 ../docs/openapi.json -o ../docs/api-types.d.ts   # regenerate TS types
 ```
 
 Gotchas:

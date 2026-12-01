@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "kua-kidijitali-backend"
 version = "0.1.0"
 description = "Kua Kidijitali FastAPI backend service"
-requires-python = ">=3.11"
+requires-python = ">=3.12"  # PEP 695 generics (app/core/pagination.py)
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",

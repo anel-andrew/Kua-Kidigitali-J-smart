@@ -63,7 +63,7 @@ ruff check . && ruff format --check .
 
 - **Windows:** keep `--loop asyncio:SelectorEventLoop`, because psycopg's async driver cannot run on the default Windows event loop. The server refuses to start without it.
 - **`SECRET_KEY`:** if unset in local development, a random key is generated on each start, so you are logged out on restart. Staging and production require an explicit strong key.
-- **API contract artifacts:** after any API change, run `python scripts/export_openapi.py`, then `npx openapi-typescript ../docs/openapi.json -o ../docs/api-types.d.ts`, and commit both [`docs/openapi.json`](docs/openapi.json) and [`docs/api-types.d.ts`](docs/api-types.d.ts).
+- **API contract artifacts:** after any API change, run `python scripts/export_openapi.py`, then `npx openapi-typescript@7.13.0 ../docs/openapi.json -o ../docs/api-types.d.ts`, and commit both [`docs/openapi.json`](docs/openapi.json) and [`docs/api-types.d.ts`](docs/api-types.d.ts).
 
 Required environment variables are listed in [`backend/.env.example`](backend/.env.example).
 
