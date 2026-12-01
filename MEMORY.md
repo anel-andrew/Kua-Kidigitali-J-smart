@@ -1,0 +1,152 @@
+# MEMORY.md — Project memory & decision log
+
+The project's long-lived memory: who owns what, what has been decided, what is still open, and what has not been verified. Read it before making a decision the specs leave to the developers. Update it when a decision is made.
+
+> Source specs: `docs/Kua_Kidijitali_Backend_Engineering_Blueprint.docx` (v4, current) and `docs/Kua_Kidijitali_Backend_Implementation_Guide_v3.docx` (v3, superseded).
+
+---
+
+## Team & ownership
+
+| Person | Role |
+|---|---|
+| Casto | Backend developer (FastAPI / PostgreSQL); author of the backend specs |
+| Bryan | Second developer, presumably the frontend (Next.js); jointly owns integration with Casto |
+| Product lead | Approves product behaviour; **no coding tasks are assigned to them** |
+
+- The two developers jointly choose libraries, hosting, the auth implementation and the AI provider.
+- Engineering choices need no founder sign-off.
+
+---
+
+## Settled decisions (from the specs: change only with agreement)
+
+### Product rules
+- **Roles:** `super_admin`, `tutor`, `learner`. The admin creates tutors; self-registration creates learners only.
+- **Course structure:**
+  - A *standalone* course has exactly one unit, with no visible modules.
+  - A *modular* course has ordered units that unlock sequentially.
+- **Completion** depends on required content and required assessments only. Optional activities never block it.
+- **Assessments are configured by the tutor:**
+  - whether an assessment exists at all
+  - an optional pass mark (0–100)
+  - an optional deadline
+  - max attempts (a positive number)
+- **Assessment types:**
+  - **MCQ:** manually authored and auto-graded.
+  - **Practical:** a file or link submission, with optional tutor review.
+  - **Exercise:** optional, with no submission.
+  - **Portfolio:** ungraded.
+- **MCQ scoring:** a question earns its points only if the selected option set exactly equals the correct set. Score = earned points / total points × 100.
+- **Course grade:** the equal-weight mean of graded assessment percentages.
+  - Ungraded and pending items are excluded, and pending ones are shown separately.
+  - The grade is `null` when there is nothing to average.
+- **Enrolment and access:**
+  - Free enrolment is immediate.
+  - Paid access requires a **verified** Snippe payment.
+  - Access is **one-time and permanent per version**.
+- **Editing a version** preserves purchases, completed progress and historical assessment records.
+- **New version (edition):**
+  - It starts **blank**: parent ID plus a generated version number, nothing else.
+  - Every resource, assessment, tool, the title, the thumbnail and the price must be re-added manually.
+  - It has its own enrolments, progress, grades and AI corpus.
+  - Older editions stay accessible to the people who bought them.
+- **Content types:**
+  - PDF
+  - uploaded video
+  - YouTube or Google Drive link
+  - text or transcript
+  - external tool links (Canva, Adobe, Office, Google Workspace)
+- **AI:**
+  - available globally and per course
+  - grounded only in content the learner is entitled to
+  - locked courses are recommended from public metadata only
+- **Out of scope for this release:**
+  - general messaging
+  - OAuth tool integrations
+  - AI-generated assessments
+  - certificates
+
+### Branding
+- The UI is in Swahili. Developer identifiers stay in English.
+- The primary colours are blue and white. Navy, near-black and blue-purple accents are allowed.
+- **Proposed** tokens (not official sampled values): `#0866D9`, `#FFFFFF`, `#182578`, `#111827`, `#4338CA`, `#EFF6FF`.
+- The supplied JSmart DigiTech logo variants must keep their proportions. Prefer SVG or a transparent PNG.
+- Use accessible contrast, and pair every status colour with status text.
+
+### Technical baseline (proposed defaults, adjustable jointly)
+- Next.js → FastAPI → PostgreSQL. FastAPI uses adapters for Snippe, private object storage and the AI provider.
+- **Auth transport:**
+  - a short-lived Bearer access token, held in frontend memory
+  - a revocable refresh token in a secure HttpOnly cookie
+  - CSRF protection on cookie-authenticated actions
+- **API conventions:** see `docs/API_CONTRACT.md`.
+
+---
+
+## Open decisions (delegated to developers: record the outcome here)
+
+| # | Decision | Notes / default | Status |
+|---|---|---|---|
+| D1 | **Attempt-selection rule:** which attempt counts toward the grade (latest, best, first?) | Must be agreed, documented and tested before integration | Open |
+| D2 | **Pass-to-progress policy:** does failing a pass mark block unit completion? | Must be agreed, documented and tested before integration | Open |
+| D3 | Hosting / deployment target | No provider imposed | Open |
+| D4 | AI provider, embedding model, vector store (pgvector vs external) | The adapter keeps the HTTP shape stable | Open |
+| D5 | Snippe authentication and webhook signature scheme | Bearer `snp_…` API key; HMAC-SHA256 webhook signature (see "Payment provider: Snippe" below) | Decided (2026-12-01) |
+| D6 | Auth library / password hash algorithm | "Modern password hash" (e.g. argon2id or bcrypt) | Open |
+| D7 | Definition of the "active learners" period for analytics | Define jointly | Open |
+| D8 | Catalogue default for older editions | Proposed: catalogue shows the latest published edition; older ones appear in My Courses; prior learners are notified | Proposed |
+| D9 | Background job runner for `workers/` (file scanning, AI indexing, notifications) | Not specified | Open |
+| D10 | Malware scanning approach for uploads ("scan or quarantine") | Not specified | Open |
+| D11 | Snippe **Sessions** (hosted checkout) vs **Payments** API (own UI, one channel per call) | Proposed: Sessions, because the contract already returns a `checkout_url` and Snippe then handles the method choice (M-Pesa, Airtel, card, QR) | Proposed |
+
+When one of these is decided, change Status to `Decided (YYYY-MM-DD)`, add the outcome, and add a line to the Changelog. Decisions D1 and D2 also go in the README.
+
+---
+
+## Payment provider: Snippe (decided 2026-12-01)
+
+The spec says "Snipe". The provider is **Snippe** (`https://api.snippe.sh`), a Tanzanian payments API for M-Pesa, Airtel Money, Mixx by Yas, Halotel, cards and QR. Canonical docs: `https://snippe.sh/docs/2026-01-25`.
+
+| Topic | What the integration must do |
+|---|---|
+| API version | `2026-01-25` |
+| Auth | `Authorization: Bearer snp_…` (`SNIPPE_API_KEY`). Give the key only the `collection:read` and `collection:create` scopes, since we never pay out |
+| Endpoints | Sessions (hosted checkout) `/api/v1/sessions`; Payments `/v1/payments`; status / reconciliation `GET /v1/payments/{reference}` |
+| Currency and amounts | **TZS only**, integer amounts. **Minimum 500 TZS**, so a paid version must have `price_tzs >= 500` |
+| Idempotency | `Idempotency-Key` must be **at most 30 characters** (a longer key causes the cryptic `PAY_001` error). Derive it on the server, e.g. base64url of the payment UUID's 16 bytes, which is 22 characters. Never forward the client's key. Same key + same body returns the cached response for 24h; same key + different body returns 422 |
+| Webhook signature | `X-Webhook-Signature` = hex(HMAC-SHA256(`SNIPPE_WEBHOOK_SECRET`, `"{X-Webhook-Timestamp}.{raw_body}"`)) |
+| Webhook checks | Compare signatures in constant time; verify against the **raw** body; reject a timestamp older than 5 minutes; dedupe on the event `id`; the webhook secret is separate from the API key |
+| Webhook payload | `data.amount` is an object `{value, currency}`, not an integer. Route on the verified payload's `type` (e.g. `payment.completed` / `payment.failed`), not on the `X-Webhook-Event` header |
+| Webhook delivery | Respond 2xx within 30 s and process asynchronously. Retries come at 3 → 6 → 12 → 24 min and stop after 5 attempts, so reconciliation by polling is still needed |
+| Limits | 60 requests/min (read the `X-Ratelimit-*` headers and back off on 429). Webhook and redirect URLs must be HTTPS and at most 500 characters. Payments expire after 4 hours |
+
+## Unverified facts / risks
+
+- **Snippe sandbox / test-mode access** has not been confirmed: whether test keys exist and how test payments are simulated. Confirm in the Snippe Dashboard before the payment slice. Never invent credentials or payload fields.
+- The brand HEX values and typography are provisional.
+- The pilot needs demo content: 3 demo courses and 5 learners. It must not use real learner data.
+
+---
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| Course | Parent record that groups versions; owns the tutor assignments |
+| Version / edition | A purchasable, independently enrolled snapshot of a course (`course_versions`). Has its own price, units, enrolments, grades and AI corpus |
+| Unit | An ordered content block in a version. A standalone course has exactly one |
+| Resource | A content item in a unit: `pdf`, `video_upload`, `youtube`, `drive` or `text` |
+| Tool | An external tool link (Canva, Adobe…), attached to units N:M |
+| Assessment / revision | An assessment points to its current immutable revision. Submissions reference the revision they answered |
+| Entitlement | A learner's right to a version: an enrolment created by a free enrol or a verified payment |
+| Lock | A unit is locked until the previous required units are complete |
+| Portfolio | A learner's own practical submissions, regardless of grade |
+| Review | A tutor's draft or published score and feedback on a submission |
+
+---
+
+## Changelog
+
+- **2026-12-01**: Repository docs bootstrapped from Blueprint v4. Created CLAUDE.md, MEMORY.md, ARCHITECTURE.md, ROADMAP.md, SECURITY.md, docs/API_CONTRACT.md and backend/.env.example. No code scaffolded yet.
+- **2026-12-01**: The payment provider is **Snippe** (the spec spelled it "Snipe"). Renamed the webhook route to `POST /payments/snippe/webhook`; it is provider-facing only, so no frontend impact. Renamed the env vars to `SNIPPE_API_KEY` / `SNIPPE_WEBHOOK_SECRET` and the adapter to `integrations/snippe/`. D5 decided; D11 added.

@@ -1,0 +1,230 @@
+# Shared API Contract (frontend ↔ backend)
+
+This is the **initial baseline** that both developers build against. It comes from Blueprint v4, section 3, plus the "Shared integration extensions", which supersede v3's gap list.
+
+Before building screens, both developers commit the generated **OpenAPI JSON** and **TypeScript types** to the repo. Any change needs agreement from both, regenerated types, updated mocks and contract tests, and an update to this file.
+
+## 1. Conventions
+
+| Topic | Rule |
+|---|---|
+| Base URL | `/api/v1`. The frontend sets `NEXT_PUBLIC_API_BASE_URL` to the backend origin + `/api/v1` |
+| Casing | JSON keys in `snake_case` |
+| IDs | UUID strings |
+| Time | ISO 8601, UTC |
+| Money | Integer TZS (`price_tzs`, `amount_tzs`) |
+| Percentages | Numbers from 0 to 100 |
+| Absent optional values | `null` |
+| List response | `{ "items": [], "total": 0, "page": 1, "page_size": 20 }`, with query params `page`, `page_size` and `search` where relevant |
+| Single response | The object itself, with no wrapper |
+| Error response | `{ "error": { "code": "STABLE_CODE", "message": "…", "field_errors": {} } }`. Codes are stable so the frontend can localize them into Swahili |
+
+### HTTP status codes
+
+| Code | Meaning |
+|---|---|
+| 200 | Read / update |
+| 201 | Create |
+| 204 | Delete / logout |
+| 400 | Invalid operation |
+| 401 | Unauthenticated |
+| 403 | Forbidden (role / scope) |
+| 404 | Missing |
+| 409 | Conflict (duplicate, stale revision, already owned…) |
+| 422 | Validation |
+| 429 | Rate limit |
+| 503 | Provider unavailable (Snippe / storage / AI) |
+
+## 2. Authentication baseline
+
+- Requests send `Authorization: Bearer <access_token>`.
+- `login` and `refresh` return `{ access_token, expires_in, user }`.
+- The refresh token lives in a **secure HttpOnly cookie**. `logout` revokes the session.
+- The frontend keeps the access token **in memory only**. It refreshes on page reload, and retries once on a 401.
+- Security requirements:
+  - HTTPS everywhere
+  - explicit CORS origins
+  - credentialed requests for refresh
+  - CSRF protection on cookie-authenticated actions
+- Never put a secret in a `NEXT_PUBLIC_*` variable.
+- The backend enforces role, ownership, entitlement and sequence on **every** request.
+- The developers may agree to replace this transport, but only if the contract and the security tests are updated with it.
+
+## 3. Object shapes
+
+These are minimum fields. Persisted records also carry IDs and timestamps.
+
+```text
+User          {id, name, email, role, interests: []}
+Course        {id, title, latest_version_id}
+Version       {id, course_id, version_number, title, description, thumbnail_file_id,
+               access_type: free|paid, price_tzs, status: draft|published|archived,
+               tags: [], structure: standalone|modular, release_notes}
+VersionSummary  (catalogue / lists) Version fields + owned, public_outline, thumbnail_url      [v4 ext]
+Unit          {id, version_id, title, position, required, locked, completed}
+Resource      {id, unit_id, type: pdf|video_upload|youtube|drive|text, title, file_id, url, text, transcript}
+Tool          {id, name, url}
+Assessment    {id, unit_id, title, type: mcq|practical|exercise, required, graded, review_required,
+               notify_tutor, pass_mark, deadline, max_attempts, instructions, questions: []}
+  learner DTO adds: revision_id, attempts_remaining, can_submit,
+                    allowed_mime_types, max_file_bytes                                        [v4 ext]
+Question      {id, text, options: [{id, text}], points}
+  learner DTO adds: selection_mode                                                            [v4 ext]
+  staff only:       correct_option_ids
+Submission    {id, assessment_id, learner_id, attempt, status, answers: [], file_ids: [],
+               links: [], score_percent, feedback}
+Enrollment    {id, version_id, learner_id, status, progress_percent, grade_percent}
+Payment       {id, version_id, amount_tzs, status, provider_reference, checkout_url}
+  authorized view adds: learner_id, created_at, confirmed_at                                  [v4 ext]
+Notification  {id, type, title, message, target_path, read_at, created_at}
+File          {id, name, mime_type, size_bytes, status}
+Chat          {id, answer, sources: [{version_id, unit_id, resource_id, title}],
+               recommendations: [{version_id, title, price_tzs}]}
+AuthResponse  {access_token, expires_in, user: User}
+```
+
+> **Never** send `correct_option_ids` or option `correct` flags to a learner before permitted feedback.
+
+## 4. Status enums
+
+| Entity | Values |
+|---|---|
+| Enrollment | `active`, `completed` |
+| Payment | `pending`, `succeeded`, `failed`, `cancelled` |
+| Submission | `submitted`, `awaiting_review`, `graded`, `stored_ungraded`, `revision_requested` |
+| File | `pending`, `ready`, `failed` |
+| Version | `draft`, `published`, `archived` |
+
+The UI derives *outstanding*, *overdue* and *optional* from the assessment's requirements, its deadline and the submissions.
+
+## 5. Endpoint inventory
+
+All paths are relative to `/api/v1`. GET endpoints take query parameters. Lists use the pagination envelope. **[v4]** marks an extension from the Blueprint v4 "Shared integration extensions".
+
+### Auth & users (BE-01)
+| Method & path | Request | Response | Scope |
+|---|---|---|---|
+| `POST /auth/register` | name, email, password | User | Public; creates **learners only** |
+| `POST /auth/login` | email, password | AuthResponse | Public |
+| `POST /auth/refresh` | refresh cookie | AuthResponse | Cookie holder |
+| `POST /auth/logout` | none | 204 | Authenticated |
+| `GET /me` | none | User | Self |
+| `PATCH /me` | name, interests | User | Self |
+| `GET /users` | page, search | paged User | Super admin |
+| `POST /users` | name, email, role | User | Super admin (creates tutors) |
+| `PATCH /users/{id}` | name, role, active | User | Super admin |
+
+### Courses & versions (BE-02)
+| Method & path | Request | Response | Scope |
+|---|---|---|---|
+| `GET /courses` | search, tag, access_type | paged public VersionSummary | Public / learner catalogue |
+| `POST /courses` | Version fields | Version (creates the parent and the first draft) | Staff |
+| `GET /staff/courses` **[v4]** | page, page_size, search, status | paged VersionSummary, including drafts | Staff, scoped to assignments |
+| `PUT /courses/{id}/tutors` **[v4]** | `{tutor_ids: UUID[]}` | User[] | Super admin |
+| `GET /courses/{id}/versions` | none | paged authorized VersionSummary | Authorized |
+| `POST /courses/{id}/versions` | none | blank draft Version (parent ID + version number) | Super admin / assigned tutor |
+| `GET /versions/{id}` | none | Version | Authorized |
+| `PATCH /versions/{id}` | editable Version fields | Version | Super admin / assigned tutor |
+| `POST /versions/{id}/publish` | none | Version | Super admin / assigned tutor |
+| `POST /versions/{id}/archive` | none | Version (catalogue only; entitlements kept) | Super admin / assigned tutor |
+
+### Units, resources, tools (BE-03)
+| Method & path | Request | Response | Scope |
+|---|---|---|---|
+| `GET /versions/{id}/units` | none | Unit[] with `locked` / `completed` for learners | Entitled / staff |
+| `POST /versions/{id}/units` | title, position, required | Unit | Staff |
+| `PATCH /units/{id}` | editable Unit fields | Unit | Staff |
+| `DELETE /units/{id}` | none | 204 | Staff (blocked if history references it) |
+| `GET /units/{id}/resources` | none | Resource[] | Entitled + unlocked / staff |
+| `POST /units/{id}/resources` | Resource fields | Resource | Staff |
+| `PATCH /resources/{id}` | Resource fields | Resource | Staff |
+| `DELETE /resources/{id}` | none | 204 | Staff |
+| `GET /tools` | none | Tool[] | Authenticated |
+| `POST /tools` | name, url | Tool | Staff |
+| `PATCH /tools/{id}` | name, url | Tool | Staff |
+| `DELETE /tools/{id}` | none | 204 | Staff |
+| `GET /units/{id}/tools` | none | Tool[] | Entitled / staff |
+| `PUT /units/{id}/tools` | `{tool_ids: []}` | Tool[] | Staff |
+
+### Files (BE-04)
+| Method & path | Request | Response | Scope |
+|---|---|---|---|
+| `POST /files` | multipart `file`, `purpose` | File (`pending`) | Authenticated |
+| `GET /files/{id}` **[v4]** | none | File (poll until `ready` / `failed`) | Uploader / authorized viewer |
+| `GET /files/{id}/access` | none | `{url, expires_at}` short-lived signed URL | Authorized by relationship |
+
+### Assessments (BE-05)
+| Method & path | Request | Response | Scope |
+|---|---|---|---|
+| `GET /units/{id}/assessments` | none | Assessment[] (learner DTO for learners) | Entitled / staff |
+| `POST /units/{id}/assessments` | Assessment fields; questions with `correct_option_ids` | Assessment | Staff |
+| `GET /assessments/{id}` | none | Assessment (learner DTO hides correct answers) | Entitled / staff |
+| `PATCH /assessments/{id}` | Assessment fields | Assessment (new immutable revision) | Staff |
+| `DELETE /assessments/{id}` | none | 204 | Staff (blocked if submissions exist) |
+
+### Submissions & review (BE-06, BE-07)
+| Method & path | Request | Response | Scope |
+|---|---|---|---|
+| `POST /assessments/{id}/submissions` | `Idempotency-Key` header **[v4]**; `revision_id` **[v4]**, `answers: [{question_id, option_ids: []}]`, `file_ids: []`, `links: []` | Submission. A stale revision returns **409** **[v4]**; a retry with the same key returns the original attempt | Learner |
+| `POST /assessments/{id}/complete` **[v4]** | none | `{assessment status, enrollment}`. Exercise type only | Learner |
+| `GET /assessments/{id}/submissions` | none | paged Submission | Authorized scope |
+| `GET /submissions/{id}` **[v4]** | none | Submission + authorized revision + review detail | Owner / assigned staff |
+| `GET /me/submissions` | status, version_id | paged Submission | Self |
+| `GET /review-queue` | version_id, status | paged Submission | Assigned staff |
+| `PATCH /submissions/{id}/review` | score_percent, feedback, `action: draft\|publish\|request_revision` | Submission | Assigned staff |
+
+### Enrolment, progress, learners (BE-08)
+| Method & path | Request | Response | Scope |
+|---|---|---|---|
+| `POST /versions/{id}/enroll` | none | Enrollment (**free versions only**; idempotent) | Learner |
+| `GET /me/enrollments` | none | paged Enrollment | Self |
+| `POST /units/{id}/complete` | none | Enrollment (backend validates requirements) | Learner |
+| `GET /versions/{id}/learners` | none | paged `{user, enrollment}` | Assigned staff |
+| `GET /versions/{id}/learners/{learner_id}` | none | `{user, enrollment, units, submissions}` | Assigned staff |
+| `GET /me/grades` | none | paged `{version_id, grade_percent, assessments: [{assessment_id, score_percent, status}]}` | Self |
+| `GET /me/assessments` | none | paged `{assessment, version_id, latest_submission, locked}` | Self |
+
+### Payments (BE-09)
+| Method & path | Request | Response | Scope |
+|---|---|---|---|
+| `POST /payments` | `version_id`; `Idempotency-Key` header | Payment (`pending`, `checkout_url`) | Learner |
+| `GET /payments/{id}` | none | Payment | Owner / super admin |
+| `GET /payments` | status, version_id | paged Payment | Super admin |
+| `POST /payments/snippe/webhook` | Snippe event JSON + `X-Webhook-Timestamp`, `X-Webhook-Signature` headers | 2xx within 30 s | Snippe only (HMAC-SHA256 verified). Renamed from the spec's `/payments/snipe/webhook`; provider-facing, so the frontend is unaffected |
+
+### Analytics (BE-10)
+| Method & path | Request | Response | Scope |
+|---|---|---|---|
+| `GET /analytics/overview` | optional `from`, `to` (UTC) **[v4]** | `{learners, courses, enrollments, active_learners, completions, pending_reviews, average_grade, completion_rate}` + **[v4]** `tutors, pending_submissions, graded_count, trend: [{date, enrollments}]` | Scoped (admin: platform; tutor: assigned) |
+| `GET /versions/{id}/analytics` | none | `{enrollments, completion_rate, submission_rate, average_grade, graded_count, assessments: [{assessment_id, average_grade, graded_count, pass_rate, questions: []}]}` | Assigned staff |
+| `GET /analytics/revenue` | optional `from`, `to` (UTC) **[v4]** | `{revenue_tzs, succeeded, pending, failed, by_version: [{version_id, title, revenue_tzs}]}` | **Super admin only** |
+
+Rates and averages are `null` when the denominator is zero.
+
+### Notifications & support (BE-11)
+| Method & path | Request | Response | Scope |
+|---|---|---|---|
+| `GET /notifications` | none | paged Notification | Self |
+| `PATCH /notifications/{id}` | `{read: true}` | Notification | Self (own record only) |
+| `POST /notifications/targeted` | version_id, learner_ids: [], title, message | `{sent_count}` | Assigned staff; recipients must be enrolled in that version |
+
+### Recommendations & portfolio (BE-12)
+| Method & path | Request | Response | Scope |
+|---|---|---|---|
+| `GET /recommendations` | none | paged VersionSummary (public metadata only) | Authenticated |
+| `GET /me/portfolio` | none | paged Submission (own practical work, including ungraded) | Self |
+
+### AI (BE-13)
+| Method & path | Request | Response | Scope |
+|---|---|---|---|
+| `POST /ai/chat` | message, `version_id: null \| UUID`, `conversation_id: null \| UUID` | Chat | Authenticated; retrieval limited to entitled + unlocked content |
+| `GET /versions/{id}/knowledge-status` | none | `{status, ready_count, failed_count}` | Staff |
+| `POST /versions/{id}/knowledge-reindex` | none | `{status}` | Staff |
+
+## 6. Contract change process
+
+1. Propose the change to the other developer and agree on the exact schema.
+2. Update the FastAPI schemas, then regenerate the OpenAPI JSON and the TypeScript client types.
+3. Update the frontend mock fixtures and the contract tests.
+4. Update this document, and add a line to the [MEMORY.md](../MEMORY.md) changelog.
+5. Commit everything together. Never change the contract silently.

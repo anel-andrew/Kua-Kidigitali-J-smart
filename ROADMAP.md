@@ -1,0 +1,134 @@
+# ROADMAP.md — Delivery plan
+
+The cross-layer delivery sequence from Blueprint v4.
+- Build **one vertical slice at a time**: backend + contract + frontend integration + tests, then commit.
+- Authentication comes first.
+- The full approved scope stays in place, but demonstration-critical work comes first.
+
+Legend: `[ ]` not started · `[~]` in progress · `[x]` done. Each item points back to its module ID in [ARCHITECTURE.md](ARCHITECTURE.md#3-module-map).
+
+---
+
+## Slice 0: Foundation
+- [ ] Scaffold `backend/`:
+  - FastAPI app, `api/v1` router, health check
+  - settings from env (`core/config.py`)
+  - DB session and transaction lifecycle
+  - migration tool
+  - test runner
+- [ ] Error envelope + stable error codes; pagination envelope helper
+- [ ] Shared authorization helpers (`core/permissions.py`): role, ownership, entitlement, sequence
+- [ ] Generate and commit the OpenAPI JSON; agree the TS type-generation command with the frontend
+- [ ] Update `CLAUDE.md` and `README.md` with the real commands
+
+## Slice 1: Identity (BE-01)
+Frontend ↔ backend: register, login, refresh, role-based routing, tutor scope.
+- [ ] `users`, `sessions` tables + migration
+- [ ] `POST /auth/register|login|refresh|logout`, `GET/PATCH /me`, `GET/POST /users`, `PATCH /users/{id}`
+- [ ] Refresh rotation, HttpOnly cookie, CSRF, CORS
+- **Acceptance tests**
+  - [ ] invalid credentials → generic 401; duplicate email → 409; role mismatch → 403
+  - [ ] a learner cannot self-promote (`PATCH /me` or `/users/{id}` with a role)
+  - [ ] refresh-token replay is rejected; an inactive user is denied
+  - [ ] only a super admin can create tutors
+
+## Slice 2: Course (BE-02, BE-03, BE-04, BE-08 free path)
+Create a draft → add units and resources → publish → catalogue preview → free enrolment → sequential completion.
+- [ ] `courses`, `course_versions`, `course_tutors`, `units`, `resources`, `tools`, `unit_tools`, `files`, `enrollments`, `unit_progress`
+- [ ] Course, version, unit, resource and tool endpoints; `GET /staff/courses`; `PUT /courses/{id}/tutors`
+- [ ] File upload → validation/quarantine → `ready`; `GET /files/{id}`; signed `GET /files/{id}/access`
+- [ ] `POST /versions/{id}/enroll` (free), `GET /me/enrollments`, `POST /units/{id}/complete`
+- **Acceptance tests**
+  - [ ] standalone publishes only with exactly one unit; unique unit position per version
+  - [ ] unsupported resource type rejected; invalid URL rejected
+  - [ ] a direct request for a locked resource is denied
+  - [ ] a tutor cannot modify a course they are not assigned to
+  - [ ] foreign or unsafe file rejected; expired URL fails; no cross-learner file access
+  - [ ] free enrolment is idempotent; optional units never block completion
+
+## Slice 3: Assessment (BE-05, BE-06, BE-07, BE-11)
+MCQ correct-set grading, practical upload, review draft → publish, gradebook, notifications.
+- [ ] **Decide D1 (attempt selection) and D2 (pass-to-progress)** in [MEMORY.md](MEMORY.md) first
+- [ ] Assessment, revision, question and option tables; submission, answer and submission_file tables; reviews; notifications
+- [ ] Assessment CRUD (immutable revisions); `POST /assessments/{id}/submissions` (Idempotency-Key, revision_id); `POST /assessments/{id}/complete`
+- [ ] `GET /review-queue`, `PATCH /submissions/{id}/review`, `GET /submissions/{id}`
+- [ ] `GET /me/submissions|grades|assessments|portfolio`, notification endpoints, `POST /notifications/targeted`
+- **Acceptance tests**
+  - [ ] the learner DTO never contains correct answers
+  - [ ] MCQ exact-set scoring; foreign question or option IDs rejected
+  - [ ] deadline and max attempts enforced; concurrent final attempt rejected; same Idempotency-Key returns the same attempt; stale revision → 409
+  - [ ] editing an assessment preserves original questions and historical grades
+  - [ ] review score outside 0–100 rejected; a draft is never visible to the learner; a duplicate publish sends no duplicate notification
+  - [ ] grade = equal-weight mean of graded items, `null` when there are none; pending items are shown separately
+  - [ ] targeted support only reaches learners on the assigned roster
+
+## Slice 4: Payment (BE-09)
+Sandbox initiation → pending → verified success; replay and amount mismatch; access per version.
+- [ ] **Confirm Snippe sandbox / test-mode access** and create a key with collection scopes only. Decide D11 (Sessions vs Payments API). See MEMORY, "Payment provider: Snippe"
+- [ ] `payments`, `payment_events`; `integrations/snippe/` adapter
+- [ ] `POST /payments`, `GET /payments/{id}`, `GET /payments`, `POST /payments/snippe/webhook`, reconciliation job
+- **Acceptance tests**
+  - [ ] the redirect never unlocks; only a verified callback (or reconciliation) does
+  - [ ] amount, currency or reference mismatch → no unlock
+  - [ ] webhook replay → no double processing (`provider_event_id` unique)
+  - [ ] bad or missing signature, a timestamp over 5 min old, or a re-serialized body → rejected
+  - [ ] Snippe Idempotency-Key is at most 30 characters; a paid price below 500 TZS is rejected at publish
+  - [ ] provider timeout or outage is recoverable (pending → reconciled)
+  - [ ] an already-owned version → no new charge
+  - [ ] access stays permanent after a price edit
+
+## Slice 5: Versioning (BE-02 editions)
+Blank new edition, independent price, old grades and permanent access retained.
+- [ ] `POST /courses/{id}/versions` (parent lock), publish with a "new edition" notification
+- **Acceptance tests**
+  - [ ] simultaneous version creation gives unique numbers
+  - [ ] the new edition is blank (nothing copied), has its own price, and must be bought separately
+  - [ ] old-edition learners keep access, progress and grades; archiving does not revoke entitlement
+  - [ ] enrolments, progress, grades and AI corpus are isolated per version
+
+## Slice 6: AI & analytics (BE-10, BE-12, BE-13)
+Authorized retrieval, locked recommendations, real scoped metrics, portfolio and targeted support.
+- [ ] **Decide D4 (AI provider / vector store) and D7 (active-learner period)**
+- [ ] `knowledge_chunks` (+ optional `conversations`); indexing worker; `POST /ai/chat`; knowledge status / reindex
+- [ ] `GET /recommendations`; analytics overview / version / revenue
+- **Acceptance tests**
+  - [ ] retrieval excludes non-entitled versions and locked units; course scope narrows it
+  - [ ] prompt-injection attempts cannot reach other content; missing material → no answer; provider outage → 503
+  - [ ] recommendations use public metadata only, with no draft or archived leakage
+  - [ ] analytics: scope applied before aggregation, `null` on a zero denominator, mixed graded/ungraded handled, tutors get no platform revenue
+  - [ ] the portfolio includes ungraded practical work and nothing from other learners
+
+---
+
+## Cross-cutting acceptance (spec section 4)
+Both developers run contract tests against the same OpenAPI and fixture data. The tests verify:
+- role isolation
+- free enrolment
+- paid sandbox success, failure, replay and amount mismatch
+- permanent access after a price edit
+- a blank new edition with a separate purchase
+- historical grades after an edit
+- sequential locks and optional work
+- deadlines and attempts
+- MCQ grading
+- practical review and notification
+- portfolio
+- analytics denominators
+- signed file access
+- global and course AI entitlement
+- the Swahili UI
+
+## Pilot targets
+- [ ] 3 demo courses and 5 demo learners (synthetic data only)
+- [ ] AI: at least **16 of 20** answers correct and grounded
+- [ ] A learner can find a relevant lesson in **under 2 minutes**
+
+## Handoff deliverables
+- [ ] README with setup commands
+- [ ] `backend/.env.example` (placeholders only)
+- [ ] Migrations + seed data
+- [ ] OpenAPI JSON + generated TS types committed
+- [ ] Frontend mock fixtures
+- [ ] Test commands documented
+- [ ] Deployment notes
+- [ ] Decisions D1–D10 recorded in MEMORY.md (D1/D2 also in the README)
