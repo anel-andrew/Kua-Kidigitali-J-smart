@@ -10,27 +10,27 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done. Each item points b
 ---
 
 ## Slice 0: Foundation
-- [ ] Scaffold `backend/`:
+- [x] Scaffold `backend/`:
   - FastAPI app, `api/v1` router, health check
   - settings from env (`core/config.py`)
   - DB session and transaction lifecycle
   - migration tool
   - test runner
-- [ ] Error envelope + stable error codes; pagination envelope helper
-- [ ] Shared authorization helpers (`core/permissions.py`): role, ownership, entitlement, sequence
-- [ ] Generate and commit the OpenAPI JSON; agree the TS type-generation command with the frontend
-- [ ] Update `CLAUDE.md` and `README.md` with the real commands
+- [x] Error envelope + stable error codes; pagination envelope helper
+- [x] Shared authorization helpers (`core/permissions.py`): role, ownership, entitlement, sequence
+- [x] Generate and commit the OpenAPI JSON; agree the TS type-generation command with the frontend
+- [x] Update `CLAUDE.md` and `README.md` with the real commands
 
 ## Slice 1: Identity (BE-01)
 Frontend ↔ backend: register, login, refresh, role-based routing, tutor scope.
-- [ ] `users`, `sessions` tables + migration
-- [ ] `POST /auth/register|login|refresh|logout`, `GET/PATCH /me`, `GET/POST /users`, `PATCH /users/{id}`
-- [ ] Refresh rotation, HttpOnly cookie, CSRF, CORS
+- [x] `users`, `sessions` tables + migration
+- [x] `POST /auth/register|login|refresh|logout`, `GET/PATCH /me`, `GET/POST /users`, `PATCH /users/{id}`
+- [x] Refresh rotation, HttpOnly cookie, CSRF, CORS
 - **Acceptance tests**
-  - [ ] invalid credentials → generic 401; duplicate email → 409; role mismatch → 403
-  - [ ] a learner cannot self-promote (`PATCH /me` or `/users/{id}` with a role)
-  - [ ] refresh-token replay is rejected; an inactive user is denied
-  - [ ] only a super admin can create tutors
+  - [x] invalid credentials → generic 401; duplicate email → 409; role mismatch → 403
+  - [x] a learner cannot self-promote (`PATCH /me` or `/users/{id}` with a role)
+  - [x] refresh-token replay is rejected; an inactive user is denied
+  - [x] only a super admin can create tutors
 
 ## Slice 2: Course (BE-02, BE-03, BE-04, BE-08 free path)
 Create a draft → add units and resources → publish → catalogue preview → free enrolment → sequential completion.

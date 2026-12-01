@@ -39,7 +39,8 @@ Before building screens, both developers commit the generated **OpenAPI JSON** a
 
 - Requests send `Authorization: Bearer <access_token>`.
 - `login` and `refresh` return `{ access_token, expires_in, user }`.
-- The refresh token lives in a **secure HttpOnly cookie**. `logout` revokes the session.
+- The refresh token lives in a **secure HttpOnly cookie** (`kk_refresh_token`, scoped to `/api/v1/auth`). `logout` revokes the session and clears auth cookies.
+- A readable CSRF cookie (`kk_csrf_token`) is issued alongside the refresh cookie; `POST /auth/refresh` must send the matching value in the `X-CSRF-Token` header.
 - The frontend keeps the access token **in memory only**. It refreshes on page reload, and retries once on a 401.
 - Security requirements:
   - HTTPS everywhere
@@ -55,7 +56,7 @@ Before building screens, both developers commit the generated **OpenAPI JSON** a
 These are minimum fields. Persisted records also carry IDs and timestamps.
 
 ```text
-User          {id, name, email, role, interests: []}
+User          {id, name, email, role, active, interests: [], created_at}
 Course        {id, title, latest_version_id}
 Version       {id, course_id, version_number, title, description, thumbnail_file_id,
                access_type: free|paid, price_tzs, status: draft|published|archived,
@@ -110,8 +111,8 @@ All paths are relative to `/api/v1`. GET endpoints take query parameters. Lists 
 | `POST /auth/logout` | none | 204 | Authenticated |
 | `GET /me` | none | User | Self |
 | `PATCH /me` | name, interests | User | Self |
-| `GET /users` | page, search | paged User | Super admin |
-| `POST /users` | name, email, role | User | Super admin (creates tutors) |
+| `GET /users` | page, page_size, search | paged User | Super admin |
+| `POST /users` | name, email, role, optional password | User | Super admin (creates tutors) |
 | `PATCH /users/{id}` | name, role, active | User | Super admin |
 
 ### Courses & versions (BE-02)

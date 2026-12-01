@@ -93,7 +93,7 @@ The project's long-lived memory: who owns what, what has been decided, what is s
 | D3 | Hosting / deployment target | No provider imposed | Open |
 | D4 | AI provider, embedding model, vector store (pgvector vs external) | The adapter keeps the HTTP shape stable | Open |
 | D5 | Snippe authentication and webhook signature scheme | Bearer `snp_…` API key; HMAC-SHA256 webhook signature (see "Payment provider: Snippe" below) | Decided (2026-12-01) |
-| D6 | Auth library / password hash algorithm | "Modern password hash" (e.g. argon2id or bcrypt) | Open |
+| D6 | Auth library / password hash algorithm | Argon2id (`pwdlib[argon2]`), HS256 JWT access tokens (`PyJWT`), SHA-256 hashed refresh sessions (`kk_refresh_token` HttpOnly cookie), double-submit CSRF (`kk_csrf_token` cookie + `X-CSRF-Token` header), SQLAlchemy 2.0 async + `psycopg` v3 + Alembic | Decided (2026-12-01) |
 | D7 | Definition of the "active learners" period for analytics | Define jointly | Open |
 | D8 | Catalogue default for older editions | Proposed: catalogue shows the latest published edition; older ones appear in My Courses; prior learners are notified | Proposed |
 | D9 | Background job runner for `workers/` (file scanning, AI indexing, notifications) | Not specified | Open |
@@ -150,3 +150,13 @@ The spec says "Snipe". The provider is **Snippe** (`https://api.snippe.sh`), a T
 
 - **2026-12-01**: Repository docs bootstrapped from Blueprint v4. Created CLAUDE.md, MEMORY.md, ARCHITECTURE.md, ROADMAP.md, SECURITY.md, docs/API_CONTRACT.md and backend/.env.example. No code scaffolded yet.
 - **2026-12-01**: The payment provider is **Snippe** (the spec spelled it "Snipe"). Renamed the webhook route to `POST /payments/snippe/webhook`; it is provider-facing only, so no frontend impact. Renamed the env vars to `SNIPPE_API_KEY` / `SNIPPE_WEBHOOK_SECRET` and the adapter to `integrations/snippe/`. D5 decided; D11 added.
+- **2026-12-01**: Implemented Slice 0 (Foundation) and Slice 1 (Identity `BE-01`) in `backend/`. Decided D6 (Argon2id via `pwdlib`, `PyJWT`, SHA-256 refresh sessions + double-submit CSRF, async SQLAlchemy 2.0 + `psycopg` v3 + Alembic). Committed `docs/openapi.json` and `docs/api-types.d.ts` (`npx openapi-typescript`). Added optional `password` to `POST /users` for admin-provisioned initial credentials while keeping `{name, email, role}` valid.
+- **2026-12-01**: Code review of Slices 0-1, fixed and verified on SQLite **and** PostgreSQL 18:
+  - DB commits now run before the response is sent (`DbSession`, `scope="function"`). Before, a failed commit still returned 2xx.
+  - The API now runs on Windows: psycopg async needs `--loop asyncio:SelectorEventLoop`, and the app fails fast without it. Alembic switched to a sync engine; the tests use the selector loop.
+  - Migration 0001 no longer creates duplicate unique indexes, and `alembic check` is clean.
+  - Timestamps are always UTC: the Postgres session timezone is UTC and DTOs use `UTCDateTime`.
+  - `SECRET_KEY` no longer has a hard-coded default; staging and production require an explicit value.
+  - Refresh-token replay now revokes the whole session family, including access tokens of rotated sessions.
+  - The auth rate limiter sweeps stale keys.
+  - CLAUDE.md and README now list the real commands.

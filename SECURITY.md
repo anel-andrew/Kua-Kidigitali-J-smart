@@ -73,8 +73,8 @@ This is a private pre-release project. Report suspected vulnerabilities directly
 - Purchased or submitted history is never hard-deleted. Use restrictive foreign keys and soft or archival states.
 
 ## 9. Required security tests (minimum)
-- [ ] Learner self-promotion is rejected
-- [ ] Refresh-token replay is rejected
+- [x] Learner self-promotion is rejected
+- [x] Refresh-token replay is rejected
 - [ ] A tutor cannot touch an unassigned course, cannot see its learners, and cannot see platform revenue
 - [ ] A direct request for a locked resource is denied
 - [ ] Cross-learner file access and expired signed URLs are denied

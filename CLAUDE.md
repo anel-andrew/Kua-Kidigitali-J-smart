@@ -31,17 +31,27 @@ To read a .docx as text, extract it with unzip:
 
 ## Status and commands
 
-**Not scaffolded yet.** `backend/` holds only `.env.example`. There is no `pyproject.toml`, app code, migrations or tests yet, so check before assuming any command exists.
-
-These are the *planned* commands. Confirm them and update this section once the backend is scaffolded:
+Slices 0 (Foundation) and 1 (Identity, BE-01) are implemented in `backend/`: FastAPI on Python 3.12+, async SQLAlchemy 2.0, psycopg v3, Alembic, pytest and ruff. Run everything from `backend/`. On Windows, use `.venv\Scripts\python.exe` in place of `python`.
 
 ```bash
-cd backend
-uvicorn app.main:app --reload          # dev server
-alembic upgrade head                   # apply migrations
-pytest                                 # all tests
-pytest tests/path/test_x.py::test_name # a single test
+python -m venv .venv && .venv/Scripts/pip install -e ".[dev]"   # setup (Linux/macOS: .venv/bin/pip)
+alembic upgrade head                                            # apply migrations (uses DATABASE_URL)
+alembic check                                                   # fail if models and migrations drift
+uvicorn app.main:app --reload --loop asyncio:SelectorEventLoop  # dev server at /api/v1 (docs: /api/v1/docs)
+pytest                                                          # all tests (in-memory SQLite by default)
+pytest tests/test_auth_acceptance.py::test_learner_cannot_self_promote   # a single test
+TEST_DATABASE_URL=postgresql+psycopg://USER@localhost:5432/kk_test pytest  # same suite on PostgreSQL
+ruff check . && ruff format --check .                           # lint + format
+python scripts/export_openapi.py                                # regenerate docs/openapi.json
+npx openapi-typescript ../docs/openapi.json -o ../docs/api-types.d.ts   # regenerate TS types
 ```
+
+Gotchas:
+- **Windows and psycopg async:** psycopg cannot use the Windows default `ProactorEventLoop`, so always pass `--loop asyncio:SelectorEventLoop` to uvicorn (it is harmless elsewhere). The app refuses to start on the wrong loop. Alembic uses a sync engine and the tests pick the selector loop in `conftest.py`, so neither needs a flag.
+- **SQLite is not enough:** the default test run uses SQLite. Before committing schema or query changes, also run the suite against PostgreSQL (`TEST_DATABASE_URL`) and run `alembic check`.
+- **Keep the OpenAPI snapshot current:** `tests/test_foundation.py` fails if `docs/openapi.json` does not match the live app. After any route or schema change, re-export it and regenerate the TS types.
+- **Database sessions:** always depend on `DbSession` from `app/database/session.py`, never `Depends(get_db)`. Its `scope="function"` makes the commit run before the response is sent; the default scope would return a 2xx even when the commit fails.
+- **Timestamps:** use `UTCDateTime` (`app/core/types.py`) for every DTO timestamp.
 
 ## Doc index
 

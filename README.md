@@ -5,7 +5,7 @@ A Swahili-language learning platform that teaches **Tanzanian entrepreneurs digi
 - They complete MCQ and practical assessments, build a portfolio, and ask an AI tutor that answers only from content they are entitled to.
 - Tutors manage the courses assigned to them; a super admin manages the platform.
 
-> **Status:** specification complete, backend not yet scaffolded. See [ROADMAP.md](ROADMAP.md).
+> **Status:** Slices 0 (Foundation) and 1 (Identity / auth) are implemented in `backend/`. Next up is Slice 2 (Course). See [ROADMAP.md](ROADMAP.md).
 
 ## Stack
 
@@ -20,11 +20,13 @@ A Swahili-language learning platform that teaches **Tanzanian entrepreneurs digi
 
 ```
 .
-├── backend/                 # FastAPI service (to be scaffolded); .env.example
+├── backend/                 # FastAPI service: app/, migrations/, tests/, scripts/, .env.example
 ├── docs/
 │   ├── Kua_Kidijitali_Backend_Engineering_Blueprint.docx      # v4: current spec
 │   ├── Kua_Kidijitali_Backend_Implementation_Guide_v3.docx    # v3: superseded
-│   └── API_CONTRACT.md      # shared frontend/backend API contract
+│   ├── API_CONTRACT.md      # shared frontend/backend API contract
+│   ├── openapi.json         # generated OpenAPI schema (committed; checked by tests)
+│   └── api-types.d.ts       # generated TypeScript types for the frontend
 ├── ARCHITECTURE.md          # system design, modules, data model, workflows
 ├── MEMORY.md                # decisions log, open questions, glossary
 ├── ROADMAP.md               # delivery slices + acceptance tests
@@ -44,16 +46,24 @@ A Swahili-language learning platform that teaches **Tanzanian entrepreneurs digi
 
 ## Setup
 
-_To be completed when the backend is scaffolded (ROADMAP Slice 0)._ The planned flow:
+Requires Python 3.12+ and PostgreSQL.
 
 ```bash
 cd backend
-cp .env.example .env            # fill in local values; never commit .env
-# create a virtualenv and install dependencies (tooling TBD)
-alembic upgrade head            # apply migrations (planned)
-uvicorn app.main:app --reload   # run the API at http://localhost:8000/api/v1 (planned)
-pytest                          # run tests (planned)
+cp .env.example .env                       # fill in local values; never commit .env
+python -m venv .venv
+.venv/Scripts/pip install -e ".[dev]"      # Linux/macOS: .venv/bin/pip
+alembic upgrade head                       # create the schema in DATABASE_URL
+uvicorn app.main:app --reload --loop asyncio:SelectorEventLoop
+                                           # API at http://localhost:8000/api/v1, docs at /api/v1/docs
+pytest                                     # tests on in-memory SQLite
+TEST_DATABASE_URL=postgresql+psycopg://USER@localhost:5432/kk_test pytest   # tests on PostgreSQL
+ruff check . && ruff format --check .
 ```
+
+- **Windows:** keep `--loop asyncio:SelectorEventLoop`, because psycopg's async driver cannot run on the default Windows event loop. The server refuses to start without it.
+- **`SECRET_KEY`:** if unset in local development, a random key is generated on each start, so you are logged out on restart. Staging and production require an explicit strong key.
+- **API contract artifacts:** after any API change, run `python scripts/export_openapi.py`, then `npx openapi-typescript ../docs/openapi.json -o ../docs/api-types.d.ts`, and commit both [`docs/openapi.json`](docs/openapi.json) and [`docs/api-types.d.ts`](docs/api-types.d.ts).
 
 Required environment variables are listed in [`backend/.env.example`](backend/.env.example).
 
