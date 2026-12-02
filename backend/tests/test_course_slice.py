@@ -4,51 +4,21 @@ BE-08 free enrolment, sequential locks and completion. Synthetic data only."""
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-import pytest
 from httpx import AsyncClient, Response
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.errors import ErrorCode
-from app.core.permissions import UserRole
 from app.database.base import utc_now
 from app.integrations.storage.local import LocalDiskStorage
-from tests.conftest import auth_headers_for, create_synthetic_user
+from tests.conftest import Person
 
 API = "/api/v1"
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 PDF_BYTES = b"%PDF-1.7\n% synthetic test document\n" + b"0" * 64
-
-
-@dataclass
-class Person:
-    id: uuid.UUID
-    headers: dict[str, str]
-
-
-@pytest.fixture
-async def people(
-    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
-) -> dict[str, Person]:
-    specs = {
-        "admin": UserRole.SUPER_ADMIN,
-        "tutor": UserRole.TUTOR,
-        "tutor2": UserRole.TUTOR,
-        "learner": UserRole.LEARNER,
-        "learner2": UserRole.LEARNER,
-    }
-    result: dict[str, Person] = {}
-    for key, role in specs.items():
-        user = await create_synthetic_user(
-            session_factory, name=key.title(), email=f"{key}@example.com", role=role
-        )
-        result[key] = Person(id=user.id, headers=auth_headers_for(user, test_settings))
-    return result
 
 
 def ok(res: Response, expected: int = 200) -> Any:

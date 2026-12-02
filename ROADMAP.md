@@ -49,19 +49,19 @@ Create a draft → add units and resources → publish → catalogue preview →
 
 ## Slice 3: Assessment (BE-05, BE-06, BE-07, BE-11)
 MCQ correct-set grading, practical upload, review draft → publish, gradebook, notifications.
-- [ ] **Decide D1 (attempt selection) and D2 (pass-to-progress)** in [MEMORY.md](MEMORY.md) first
-- [ ] Assessment, revision, question and option tables; submission, answer and submission_file tables; reviews; notifications
-- [ ] Assessment CRUD (immutable revisions); `POST /assessments/{id}/submissions` (Idempotency-Key, revision_id); `POST /assessments/{id}/complete`
-- [ ] `GET /review-queue`, `PATCH /submissions/{id}/review`, `GET /submissions/{id}`
-- [ ] `GET /me/submissions|grades|assessments|portfolio`, notification endpoints, `POST /notifications/targeted`
+- [x] **Decide D1 (attempt selection) and D2 (pass-to-progress)** in [MEMORY.md](MEMORY.md) first: best attempt; must pass until attempts or the deadline run out
+- [x] Assessment, revision, question and option tables; submission, answer and submission_file tables; reviews; notifications
+- [x] Assessment CRUD (immutable revisions); `POST /assessments/{id}/submissions` (Idempotency-Key, revision_id); `POST /assessments/{id}/complete`
+- [x] `GET /review-queue`, `PATCH /submissions/{id}/review`, `GET /submissions/{id}`
+- [x] `GET /me/submissions|grades|assessments|portfolio`, notification endpoints, `POST /notifications/targeted`
 - **Acceptance tests**
-  - [ ] the learner DTO never contains correct answers
-  - [ ] MCQ exact-set scoring; foreign question or option IDs rejected
-  - [ ] deadline and max attempts enforced; concurrent final attempt rejected; same Idempotency-Key returns the same attempt; stale revision → 409
-  - [ ] editing an assessment preserves original questions and historical grades
-  - [ ] review score outside 0–100 rejected; a draft is never visible to the learner; a duplicate publish sends no duplicate notification
-  - [ ] grade = equal-weight mean of graded items, `null` when there are none; pending items are shown separately
-  - [ ] targeted support only reaches learners on the assigned roster
+  - [x] the learner DTO never contains correct answers
+  - [x] MCQ exact-set scoring; foreign question or option IDs rejected
+  - [x] deadline and max attempts enforced; concurrent final attempt rejected; same Idempotency-Key returns the same attempt; stale revision → 409
+  - [x] editing an assessment preserves original questions and historical grades
+  - [x] review score outside 0–100 rejected; a draft is never visible to the learner; a duplicate publish sends no duplicate notification
+  - [x] grade = equal-weight mean of graded items, `null` when there are none; pending items are shown separately
+  - [x] targeted support only reaches learners on the assigned roster
 
 ## Slice 4: Payment (BE-09)
 Sandbox initiation → pending → verified success; replay and amount mismatch; access per version.

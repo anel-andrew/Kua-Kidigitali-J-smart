@@ -22,8 +22,20 @@ from app.modules.courses.access import (
     is_course_staff,
 )
 from app.modules.courses.models import AccessType, CourseVersion, VersionStatus
+from app.modules.grading.policy import grades_for_enrollments, unmet_required_assessments
 from app.modules.progress.models import Enrollment, EnrollmentStatus, UnitProgress
 from app.modules.progress.schemas import Enrollment as EnrollmentDTO
+
+
+async def _find_enrollment(
+    db: AsyncSession, version_id: uuid.UUID, learner_id: uuid.UUID
+) -> Enrollment | None:
+    result = await db.execute(
+        select(Enrollment).where(
+            Enrollment.version_id == version_id, Enrollment.learner_id == learner_id
+        )
+    )
+    return result.scalar_one_or_none()
 
 
 @dataclass(slots=True)
@@ -130,6 +142,7 @@ async def enrollment_dtos(
     for enrollment_id, unit_id in progress_rows.all():
         done_by_enrollment[enrollment_id].add(unit_id)
 
+    grades = await grades_for_enrollments(db, [item.id for item in enrollments])
     return [
         EnrollmentDTO(
             id=item.id,
@@ -139,7 +152,7 @@ async def enrollment_dtos(
             progress_percent=_progress_percent(
                 units_by_version[item.version_id], done_by_enrollment[item.id]
             ),
-            grade_percent=None,
+            grade_percent=grades.get(item.id),
             enrolled_at=item.enrolled_at,
             completed_at=item.completed_at,
         )
@@ -176,14 +189,16 @@ class ProgressService:
                 message="This version requires a verified payment before enrolment.",
             )
 
-        enrollment = Enrollment(version_id=version.id, learner_id=actor.id)
+        learner_id = actor.id
+        enrollment = Enrollment(version_id=version.id, learner_id=learner_id)
         self.db.add(enrollment)
         try:
             await self.db.flush()
         except IntegrityError:
-            # A concurrent request enrolled first; return that enrollment.
+            # A concurrent request enrolled first; return that enrollment. The rollback expires
+            # every ORM object (including `actor`), so only plain values are used after it.
             await self.db.rollback()
-            existing = await get_enrollment(self.db, version_id, actor)
+            existing = await _find_enrollment(self.db, version_id, learner_id)
             if existing is None:
                 raise
             return (await enrollment_dtos(self.db, [existing]))[0], False
@@ -206,7 +221,7 @@ class ProgressService:
     async def complete_unit(self, actor: ActorProtocol, unit_id: uuid.UUID) -> EnrollmentDTO:
         """Mark a unit complete for the learner and update enrollment completion.
 
-        Slice 2 covers content only; required-assessment checks join in Slice 3.
+        Every required assessment in the unit must be met first (pass-to-progress, MEMORY D2).
         """
         ensure_roles(actor, (UserRole.LEARNER,))
         unit = await self.db.get(Unit, unit_id)
@@ -224,17 +239,28 @@ class ProgressService:
         states = await unit_states(self.db, version.id, enrollment)
         state = next(item for item in states if item.unit.id == unit.id)
         if not state.completed:
+            unmet = await unmet_required_assessments(self.db, actor.id, unit.id)
+            if unmet:
+                raise AppError(
+                    status_code=status.HTTP_409_CONFLICT,
+                    code=ErrorCode.ASSESSMENTS_INCOMPLETE,
+                    message="Complete this unit's required assessments first.",
+                    field_errors={"assessment_ids": ",".join(str(item) for item in unmet)},
+                )
+            version_id, learner_id = version.id, actor.id
             self.db.add(UnitProgress(enrollment_id=enrollment.id, unit_id=unit.id))
             try:
                 await self.db.flush()
             except IntegrityError:
-                # Completed concurrently; the row already exists.
+                # Completed concurrently; the row already exists. Use plain values only: the
+                # rollback expired every ORM object.
                 await self.db.rollback()
-                enrollment = await get_enrollment(self.db, version.id, actor)
-                assert enrollment is not None
+                found = await _find_enrollment(self.db, version_id, learner_id)
+                assert found is not None
+                enrollment = found
 
         if enrollment.status == EnrollmentStatus.ACTIVE:
-            states = await unit_states(self.db, version.id, enrollment)
+            states = await unit_states(self.db, enrollment.version_id, enrollment)
             if all(item.completed for item in states if item.unit.required):
                 # Completion is permanent: later edits to the version never revert it.
                 enrollment.status = EnrollmentStatus.COMPLETED

@@ -2,10 +2,24 @@
 
 from __future__ import annotations
 
+from app.modules.assessments import models as assessment_models
 from app.modules.auth import models as auth_models
 from app.modules.content import models as content_models
 from app.modules.courses import models as course_models
 from app.modules.files import models as file_models
+from app.modules.grading import models as grading_models
+from app.modules.notifications import models as notification_models
 from app.modules.progress import models as progress_models
+from app.modules.submissions import models as submission_models
 
-__all__ = ["auth_models", "content_models", "course_models", "file_models", "progress_models"]
+__all__ = [
+    "assessment_models",
+    "auth_models",
+    "content_models",
+    "course_models",
+    "file_models",
+    "grading_models",
+    "notification_models",
+    "progress_models",
+    "submission_models",
+]
