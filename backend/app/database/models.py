@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.modules.ai import models as ai_models
 from app.modules.assessments import models as assessment_models
 from app.modules.auth import models as auth_models
 from app.modules.content import models as content_models
@@ -14,6 +15,7 @@ from app.modules.progress import models as progress_models
 from app.modules.submissions import models as submission_models
 
 __all__ = [
+    "ai_models",
     "assessment_models",
     "auth_models",
     "content_models",

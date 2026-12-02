@@ -1,0 +1,2329 @@
+{
+  "info": {
+    "name": "Kua Kidijitali API",
+    "description": "Kua Kidijitali backend API (FastAPI, `/api/v1`). Generated from docs/openapi.json by backend/scripts/export_postman.py; do not edit by hand.\n\n1. Import this collection and `local.postman_environment.json`, then select the environment.\n2. Start the API (`uvicorn app.main:app --reload --loop asyncio:SelectorEventLoop`).\n3. Create the first super admin with `python scripts/create_admin.py`, set `loginEmail` and `password`, and run **auth > Log in**. The access token is saved to `accessToken` for every other request.\n4. Requests that create things (course, unit, resource, assessment, submission, payment...) save their IDs into collection variables, so you can walk the flow top to bottom.\n\nErrors always look like `{\"error\": {\"code\", \"message\", \"field_errors\"}}`. Lists look like `{\"items\", \"total\", \"page\", \"page_size\"}`. See docs/API_CONTRACT.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "01 system",
+      "item": [
+        {
+          "name": "API v1 health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "API v1 health check",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 auth",
+      "item": [
+        {
+          "name": "Authenticate and issue access token + HttpOnly refresh cookie",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'access_token') != null) pm.collectionVariables.set('accessToken', pick(body, 'access_token'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Authenticate and issue access token + HttpOnly refresh cookie",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{loginEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Revoke current refresh session and clear cookies",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Double-submit CSRF: copy the CSRF cookie set at login into the header.",
+                  "const csrf = pm.cookies.get('kk_csrf_token');",
+                  "if (csrf) { pm.request.headers.upsert({ key: 'X-CSRF-Token', value: csrf }); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Revoke current refresh session and clear cookies"
+          }
+        },
+        {
+          "name": "Rotate refresh session cookie and issue a fresh access token",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Double-submit CSRF: copy the CSRF cookie set at login into the header.",
+                  "const csrf = pm.cookies.get('kk_csrf_token');",
+                  "if (csrf) { pm.request.headers.upsert({ key: 'X-CSRF-Token', value: csrf }); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'access_token') != null) pm.collectionVariables.set('accessToken', pick(body, 'access_token'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "Rotate refresh session cookie and issue a fresh access token",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Self-register a new learner account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'id') != null) pm.collectionVariables.set('learnerId', pick(body, 'id'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Self-register a new learner account",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mwanafunzi Mfano\",\n  \"email\": \"{{learnerEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 users",
+      "item": [
+        {
+          "name": "Get authenticated user's profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me"
+              ]
+            },
+            "description": "Get authenticated user's profile"
+          }
+        },
+        {
+          "name": "Update authenticated user's own name and interests",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me"
+              ]
+            },
+            "description": "Update authenticated user's own name and interests",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"interests\": [\n    \"Mfano\"\n  ],\n  \"name\": \"Mfano\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List platform users (super_admin only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "Mfano",
+                  "description": "Search by name or email",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List platform users (super_admin only)"
+          }
+        },
+        {
+          "name": "Create a user such as a tutor (super_admin only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'id') != null) pm.collectionVariables.set('userId', pick(body, 'id'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "description": "Create a user such as a tutor (super_admin only)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mkufunzi Mfano\",\n  \"email\": \"{{tutorEmail}}\",\n  \"role\": \"tutor\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update user name, role, or active status (super_admin only)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "Update user name, role, or active status (super_admin only)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": false,\n  \"name\": \"Mfano\",\n  \"role\": \"super_admin\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 courses",
+      "item": [
+        {
+          "name": "Public catalogue: latest published edition of each course",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "Mfano",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tag",
+                  "value": "Mfano",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "access_type",
+                  "value": "free",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Public catalogue: latest published edition of each course"
+          }
+        },
+        {
+          "name": "Create a course and its first draft version (super_admin or tutor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'id') != null) pm.collectionVariables.set('versionId', pick(body, 'id'));",
+                  "  if (pick(body, 'course_id') != null) pm.collectionVariables.set('courseId', pick(body, 'course_id'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "description": "Create a course and its first draft version (super_admin or tutor)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Excel kwa Biashara\",\n  \"description\": \"Jifunze kutumia Excel kwenye biashara yako.\",\n  \"tags\": [\n    \"excel\",\n    \"biashara\"\n  ],\n  \"structure\": \"modular\",\n  \"access_type\": \"free\",\n  \"price_tzs\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Replace a course's tutor assignments (super_admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses/{{courseId}}/tutors",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses",
+                "{{courseId}}",
+                "tutors"
+              ]
+            },
+            "description": "Replace a course's tutor assignments (super_admin)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tutor_ids\": [\n    \"{{tutorId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Versions of a course visible to the caller",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/courses/{{courseId}}/versions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses",
+                "{{courseId}}",
+                "versions"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Versions of a course visible to the caller"
+          }
+        },
+        {
+          "name": "Create a blank draft edition (course staff)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'id') != null) pm.collectionVariables.set('versionId', pick(body, 'id'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/courses/{{courseId}}/versions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses",
+                "{{courseId}}",
+                "versions"
+              ]
+            },
+            "description": "Create a blank draft edition (course staff)"
+          }
+        },
+        {
+          "name": "Versions the caller manages, drafts included (staff)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/staff/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "staff",
+                "courses"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "Mfano",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "draft",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Versions the caller manages, drafts included (staff)"
+          }
+        },
+        {
+          "name": "Get a course version",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/versions/{{versionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "versions",
+                "{{versionId}}"
+              ]
+            },
+            "description": "Get a course version"
+          }
+        },
+        {
+          "name": "Edit a course version (course staff)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/versions/{{versionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "versions",
+                "{{versionId}}"
+              ]
+            },
+            "description": "Edit a course version (course staff)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Maelezo mapya ya kozi.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Archive a published version; existing learners keep access (course staff)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/versions/{{versionId}}/archive",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "versions",
+                "{{versionId}}",
+                "archive"
+              ]
+            },
+            "description": "Archive a published version; existing learners keep access (course staff)"
+          }
+        },
+        {
+          "name": "Publish a draft version after validation (course staff)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/versions/{{versionId}}/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "versions",
+                "{{versionId}}",
+                "publish"
+              ]
+            },
+            "description": "Publish a draft version after validation (course staff)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 content",
+      "item": [
+        {
+          "name": "Delete a resource (course staff)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/resources/{{resourceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resources",
+                "{{resourceId}}"
+              ]
+            },
+            "description": "Delete a resource (course staff)"
+          }
+        },
+        {
+          "name": "Edit a resource (course staff)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/resources/{{resourceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resources",
+                "{{resourceId}}"
+              ]
+            },
+            "description": "Edit a resource (course staff)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file_id\": \"{{fileId}}\",\n  \"text\": \"Mfano\",\n  \"title\": \"Mfano\",\n  \"transcript\": \"Mfano\",\n  \"url\": \"https://example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List external tool links",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tools",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tools"
+              ]
+            },
+            "description": "List external tool links"
+          }
+        },
+        {
+          "name": "Create an external tool link (staff)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'id') != null) pm.collectionVariables.set('toolId', pick(body, 'id'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tools",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tools"
+              ]
+            },
+            "description": "Create an external tool link (staff)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mfano\",\n  \"url\": \"https://example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete an unused tool (staff)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tools/{{toolId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tools",
+                "{{toolId}}"
+              ]
+            },
+            "description": "Delete an unused tool (staff)"
+          }
+        },
+        {
+          "name": "Edit a tool link (staff)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tools/{{toolId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tools",
+                "{{toolId}}"
+              ]
+            },
+            "description": "Edit a tool link (staff)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mfano\",\n  \"url\": \"https://example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete a unit without learner progress (course staff)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/units/{{unitId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "units",
+                "{{unitId}}"
+              ]
+            },
+            "description": "Delete a unit without learner progress (course staff)"
+          }
+        },
+        {
+          "name": "Edit or move a unit (course staff)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/units/{{unitId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "units",
+                "{{unitId}}"
+              ]
+            },
+            "description": "Edit or move a unit (course staff)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"position\": 1.0,\n  \"required\": false,\n  \"title\": \"Mfano\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Resources of an unlocked unit (entitled learner or course staff)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/units/{{unitId}}/resources",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "units",
+                "{{unitId}}",
+                "resources"
+              ]
+            },
+            "description": "Resources of an unlocked unit (entitled learner or course staff)"
+          }
+        },
+        {
+          "name": "Add a resource to a unit (course staff)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'id') != null) pm.collectionVariables.set('resourceId', pick(body, 'id'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/units/{{unitId}}/resources",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "units",
+                "{{unitId}}",
+                "resources"
+              ]
+            },
+            "description": "Add a resource to a unit (course staff)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"text\",\n  \"title\": \"Somo la kwanza\",\n  \"text\": \"Fomula ya SUM inajumlisha namba kwenye Excel.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Tools attached to an unlocked unit",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/units/{{unitId}}/tools",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "units",
+                "{{unitId}}",
+                "tools"
+              ]
+            },
+            "description": "Tools attached to an unlocked unit"
+          }
+        },
+        {
+          "name": "Replace the tools attached to a unit (course staff)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/units/{{unitId}}/tools",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "units",
+                "{{unitId}}",
+                "tools"
+              ]
+            },
+            "description": "Replace the tools attached to a unit (course staff)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tool_ids\": [\n    \"{{toolId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Units of a version, with lock/completion state for learners",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/versions/{{versionId}}/units",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "versions",
+                "{{versionId}}",
+                "units"
+              ]
+            },
+            "description": "Units of a version, with lock/completion state for learners"
+          }
+        },
+        {
+          "name": "Add a unit to a version (course staff)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'id') != null) pm.collectionVariables.set('unitId', pick(body, 'id'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/versions/{{versionId}}/units",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "versions",
+                "{{versionId}}",
+                "units"
+              ]
+            },
+            "description": "Add a unit to a version (course staff)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Utangulizi\",\n  \"required\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 files",
+      "item": [
+        {
+          "name": "Upload a file (validated by content type and size, stored privately)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'id') != null) pm.collectionVariables.set('fileId', pick(body, 'id'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/files",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "files"
+              ]
+            },
+            "description": "Upload a file (validated by content type and size, stored privately)",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "purpose",
+                  "type": "text",
+                  "value": "thumbnail"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get file metadata and status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/files/{{fileId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "files",
+                "{{fileId}}"
+              ]
+            },
+            "description": "Get file metadata and status"
+          }
+        },
+        {
+          "name": "Issue a short-lived signed URL for an authorized file",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/files/{{fileId}}/access",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "files",
+                "{{fileId}}",
+                "access"
+              ]
+            },
+            "description": "Issue a short-lived signed URL for an authorized file"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 enrollment",
+      "item": [
+        {
+          "name": "List the authenticated learner's enrollments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/enrollments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "enrollments"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List the authenticated learner's enrollments"
+          }
+        },
+        {
+          "name": "Mark an unlocked unit complete (learner)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/units/{{unitId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "units",
+                "{{unitId}}",
+                "complete"
+              ]
+            },
+            "description": "Mark an unlocked unit complete (learner)"
+          }
+        },
+        {
+          "name": "Enrol in a free published course version (learner)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/versions/{{versionId}}/enroll",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "versions",
+                "{{versionId}}",
+                "enroll"
+              ]
+            },
+            "description": "Enrol in a free published course version (learner)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 assessments",
+      "item": [
+        {
+          "name": "Delete an assessment without submissions (course staff)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/assessments/{{assessmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "assessments",
+                "{{assessmentId}}"
+              ]
+            },
+            "description": "Delete an assessment without submissions (course staff)"
+          }
+        },
+        {
+          "name": "One assessment; learners never receive correct answers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/assessments/{{assessmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "assessments",
+                "{{assessmentId}}"
+              ]
+            },
+            "description": "One assessment; learners never receive correct answers"
+          }
+        },
+        {
+          "name": "Edit an assessment; creates a new revision once it has submissions (course staff)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/assessments/{{assessmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "assessments",
+                "{{assessmentId}}"
+              ]
+            },
+            "description": "Edit an assessment; creates a new revision once it has submissions (course staff)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deadline\": \"2026-12-31T12:00:00Z\",\n  \"graded\": false,\n  \"instructions\": \"Mfano\",\n  \"max_attempts\": 1.0,\n  \"notify_tutor\": false,\n  \"pass_mark\": 0.0,\n  \"questions\": [\n    {\n      \"text\": \"Mfano\"\n    }\n  ],\n  \"required\": false,\n  \"review_required\": false,\n  \"title\": \"Mfano\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Assessments of a unit (staff view, or learner view for an unlocked unit)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/units/{{unitId}}/assessments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "units",
+                "{{unitId}}",
+                "assessments"
+              ]
+            },
+            "description": "Assessments of a unit (staff view, or learner view for an unlocked unit)"
+          }
+        },
+        {
+          "name": "Add an assessment to a unit (course staff)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'id') != null) pm.collectionVariables.set('assessmentId', pick(body, 'id'));",
+                  "  if (pick(body, 'revision_id') != null) pm.collectionVariables.set('revisionId', pick(body, 'revision_id'));",
+                  "  if (pick(body, 'questions.0.id') != null) pm.collectionVariables.set('questionId', pick(body, 'questions.0.id'));",
+                  "  if (pick(body, 'questions.0.options.0.id') != null) pm.collectionVariables.set('optionId', pick(body, 'questions.0.options.0.id'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/units/{{unitId}}/assessments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "units",
+                "{{unitId}}",
+                "assessments"
+              ]
+            },
+            "description": "Add an assessment to a unit (course staff)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"mcq\",\n  \"title\": \"Jaribio la Excel\",\n  \"pass_mark\": 60,\n  \"max_attempts\": 3,\n  \"questions\": [\n    {\n      \"text\": \"Fomula ipi inajumlisha namba?\",\n      \"points\": 1,\n      \"options\": [\n        {\n          \"text\": \"SUM\",\n          \"correct\": true\n        },\n        {\n          \"text\": \"COUNT\"\n        }\n      ]\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 submissions",
+      "item": [
+        {
+          "name": "Mark an exercise complete (learner; exercises only; idempotent)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/assessments/{{assessmentId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "assessments",
+                "{{assessmentId}}",
+                "complete"
+              ]
+            },
+            "description": "Mark an exercise complete (learner; exercises only; idempotent)"
+          }
+        },
+        {
+          "name": "Attempts at an assessment (course staff: all learners; learners: their own)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/assessments/{{assessmentId}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "assessments",
+                "{{assessmentId}}",
+                "submissions"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Attempts at an assessment (course staff: all learners; learners: their own)"
+          }
+        },
+        {
+          "name": "Submit an attempt (learner). A stale revision_id returns 409 STALE_REVISION",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'id') != null) pm.collectionVariables.set('submissionId', pick(body, 'id'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Retry-safe key"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/assessments/{{assessmentId}}/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "assessments",
+                "{{assessmentId}}",
+                "submissions"
+              ]
+            },
+            "description": "Submit an attempt (learner). A stale revision_id returns 409 STALE_REVISION",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision_id\": \"{{revisionId}}\",\n  \"answers\": [\n    {\n      \"question_id\": \"{{questionId}}\",\n      \"option_ids\": [\n        \"{{optionId}}\"\n      ]\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Assessments across the learner's enrolled versions, with standing and locks",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/assessments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "assessments"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Assessments across the learner's enrolled versions, with standing and locks"
+          }
+        },
+        {
+          "name": "The caller's practical work, including ungraded work",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/portfolio",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "portfolio"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "The caller's practical work, including ungraded work"
+          }
+        },
+        {
+          "name": "The caller's own submissions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "submissions"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "submitted",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "version_id",
+                  "value": "{{versionId}}",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "The caller's own submissions"
+          }
+        },
+        {
+          "name": "A submission with its revision (owner or course staff; review is staff-only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/submissions/{{submissionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions",
+                "{{submissionId}}"
+              ]
+            },
+            "description": "A submission with its revision (owner or course staff; review is staff-only)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 grading",
+      "item": [
+        {
+          "name": "The learner's gradebook per enrollment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/grades",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "grades"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "The learner's gradebook per enrollment"
+          }
+        },
+        {
+          "name": "Submissions awaiting review in the caller's courses, oldest first",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/review-queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "review-queue"
+              ],
+              "query": [
+                {
+                  "key": "version_id",
+                  "value": "{{versionId}}",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "submitted",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Submissions awaiting review in the caller's courses, oldest first"
+          }
+        },
+        {
+          "name": "Save a review draft, publish it, or request a revision (course staff)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/submissions/{{submissionId}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "submissions",
+                "{{submissionId}}",
+                "review"
+              ]
+            },
+            "description": "Save a review draft, publish it, or request a revision (course staff)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"publish\",\n  \"score_percent\": 80,\n  \"feedback\": \"Kazi nzuri!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 notifications",
+      "item": [
+        {
+          "name": "The caller's notifications, newest first",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "unread_only",
+                  "value": "False",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "The caller's notifications, newest first"
+          }
+        },
+        {
+          "name": "Send a support notice to enrolled learners of a version (course staff)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/targeted",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "targeted"
+              ]
+            },
+            "description": "Send a support notice to enrolled learners of a version (course staff)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version_id\": \"{{versionId}}\",\n  \"learner_ids\": [\n    \"{{learnerId}}\"\n  ],\n  \"title\": \"Msaada\",\n  \"message\": \"Tuonane Jumanne saa nne asubuhi.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Mark one of the caller's notifications read or unread",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/{{notificationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "{{notificationId}}"
+              ]
+            },
+            "description": "Mark one of the caller's notifications read or unread",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"read\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 payments",
+      "item": [
+        {
+          "name": "All payments (super admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pending",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "version_id",
+                  "value": "{{versionId}}",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "All payments (super admin)"
+          }
+        },
+        {
+          "name": "Start buying a paid version; open checkout_url to pay (learner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const body = pm.response.json();",
+                  "  const pick = (obj, path) =>",
+                  "    path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);",
+                  "  if (pick(body, 'id') != null) pm.collectionVariables.set('paymentId', pick(body, 'id'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Retry-safe key"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "description": "Start buying a paid version; open checkout_url to pay (learner)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version_id\": \"{{versionId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Snippe event receiver (HMAC-SHA256 verified; provider-facing only)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Sign like Snippe: hex(HMAC-SHA256(secret, `${timestamp}.${rawBody}`)).",
+                  "// Set snippeWebhookSecret to the backend's SNIPPE_WEBHOOK_SECRET (local only).",
+                  "const ts = Math.floor(Date.now() / 1000).toString();",
+                  "const body = pm.variables.replaceIn(pm.request.body.raw);",
+                  "pm.request.body.raw = body;",
+                  "const secret = pm.environment.get('snippeWebhookSecret') || '';",
+                  "const sig = CryptoJS.HmacSHA256(ts + '.' + body, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.headers.upsert({ key: 'X-Webhook-Timestamp', value: ts });",
+                  "pm.request.headers.upsert({ key: 'X-Webhook-Signature', value: sig });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/payments/snippe/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "snippe",
+                "webhook"
+              ]
+            },
+            "description": "Snippe event receiver (HMAC-SHA256 verified; provider-facing only)",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "One payment (owner or super admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/payments/{{paymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "{{paymentId}}"
+              ]
+            },
+            "description": "One payment (owner or super admin)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 ai",
+      "item": [
+        {
+          "name": "Ask the AI tutor; answers come only from the caller's entitled, unlocked lessons",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "chat"
+              ]
+            },
+            "description": "Ask the AI tutor; answers come only from the caller's entitled, unlocked lessons",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Fomula ya SUM inafanya nini?\",\n  \"version_id\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Courses the caller does not own, ranked by interests (public metadata only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recommendations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recommendations"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Courses the caller does not own, ranked by interests (public metadata only)"
+          }
+        },
+        {
+          "name": "Rebuild a version's AI index from its text resources and transcripts (staff)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/versions/{{versionId}}/knowledge-reindex",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "versions",
+                "{{versionId}}",
+                "knowledge-reindex"
+              ]
+            },
+            "description": "Rebuild a version's AI index from its text resources and transcripts (staff)"
+          }
+        },
+        {
+          "name": "AI index status of a version (course staff)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/versions/{{versionId}}/knowledge-status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "versions",
+                "{{versionId}}",
+                "knowledge-status"
+              ]
+            },
+            "description": "AI index status of a version (course staff)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 analytics",
+      "item": [
+        {
+          "name": "Dashboard numbers (super admin: platform; tutor: assigned courses)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/overview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "overview"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-31T12:00:00Z",
+                  "description": "UTC window start",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31T12:00:00Z",
+                  "description": "UTC window end",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Dashboard numbers (super admin: platform; tutor: assigned courses)"
+          }
+        },
+        {
+          "name": "Revenue (super admin only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/analytics/revenue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "revenue"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-31T12:00:00Z",
+                  "description": "UTC window start",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31T12:00:00Z",
+                  "description": "UTC window end",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Revenue (super admin only)"
+          }
+        },
+        {
+          "name": "Per-version learning analytics (course staff)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/versions/{{versionId}}/analytics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "versions",
+                "{{versionId}}",
+                "analytics"
+              ]
+            },
+            "description": "Per-version learning analytics (course staff)"
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000/api/v1"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "assessmentId",
+      "value": ""
+    },
+    {
+      "key": "courseId",
+      "value": ""
+    },
+    {
+      "key": "fileId",
+      "value": ""
+    },
+    {
+      "key": "learnerId",
+      "value": ""
+    },
+    {
+      "key": "notificationId",
+      "value": ""
+    },
+    {
+      "key": "optionId",
+      "value": ""
+    },
+    {
+      "key": "paymentId",
+      "value": ""
+    },
+    {
+      "key": "questionId",
+      "value": ""
+    },
+    {
+      "key": "resourceId",
+      "value": ""
+    },
+    {
+      "key": "revisionId",
+      "value": ""
+    },
+    {
+      "key": "submissionId",
+      "value": ""
+    },
+    {
+      "key": "toolId",
+      "value": ""
+    },
+    {
+      "key": "unitId",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "versionId",
+      "value": ""
+    }
+  ]
+}

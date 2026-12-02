@@ -8,7 +8,6 @@ Uses DATABASE_URL and SNIPPE_* from the environment. Prints counts only, no paym
 from __future__ import annotations
 
 import asyncio
-import sys
 
 from app.core.config import get_settings
 from app.database.session import get_session_factory
@@ -25,7 +24,5 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    if sys.platform == "win32":
-        # psycopg async cannot use the Windows ProactorEventLoop.
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())  # type: ignore[attr-defined]
-    asyncio.run(main())
+    # psycopg async cannot use the Windows ProactorEventLoop.
+    asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop)

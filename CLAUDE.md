@@ -31,7 +31,7 @@ To read a .docx as text, extract it with unzip:
 
 ## Status and commands
 
-Slices 0 (Foundation), 1 (Identity, BE-01) 2 (Course: BE-02, BE-03, BE-04, BE-08 free path) 3 (Assessment: BE-05, BE-06, BE-07, BE-11) 4 (Payment: BE-09, Snippe sessions) and 5 (Versioning: BE-02 editions) are implemented in `backend/`: FastAPI on Python 3.12+, async SQLAlchemy 2.0, psycopg v3, Alembic, pytest and ruff. Run everything from `backend/`. On Windows, use `.venv\Scripts\python.exe` in place of `python`.
+Slices 0 (Foundation), 1 (Identity, BE-01) 2 (Course: BE-02, BE-03, BE-04, BE-08 free path) 3 (Assessment: BE-05, BE-06, BE-07, BE-11) 4 (Payment: BE-09, Snippe sessions) 5 (Versioning: BE-02 editions) and 6 (AI and analytics: BE-10, BE-12, BE-13) are implemented in `backend/`: FastAPI on Python 3.12+, async SQLAlchemy 2.0, psycopg v3, Alembic, pytest and ruff. Run everything from `backend/`. On Windows, use `.venv\Scripts\python.exe` in place of `python`.
 
 ```bash
 python -m venv .venv && .venv/Scripts/pip install -e ".[dev]"   # setup (Linux/macOS: .venv/bin/pip)
@@ -44,12 +44,14 @@ TEST_DATABASE_URL=postgresql+psycopg://USER@localhost:5432/kk_test pytest  # sam
 ruff check . && ruff format --check .                           # lint + format
 python scripts/export_openapi.py                                # regenerate docs/openapi.json
 npx openapi-typescript@7.13.0 ../docs/openapi.json -o ../docs/api-types.d.ts   # regenerate TS types
+python scripts/export_postman.py                                # regenerate docs/postman/*.json
+python scripts/create_admin.py --name "..." --email ...         # first super admin (hidden password prompt)
 ```
 
 Gotchas:
 - **Windows and psycopg async:** psycopg cannot use the Windows default `ProactorEventLoop`, so always pass `--loop asyncio:SelectorEventLoop` to uvicorn (it is harmless elsewhere). The app refuses to start on the wrong loop. Alembic uses a sync engine and the tests pick the selector loop in `conftest.py`, so neither needs a flag.
 - **SQLite is not enough:** the default test run uses SQLite. Before committing schema or query changes, also run the suite against PostgreSQL (`TEST_DATABASE_URL`) and run `alembic check`.
-- **Keep the OpenAPI snapshot current:** `tests/test_foundation.py` fails if `docs/openapi.json` does not match the live app. After any route or schema change, re-export it and regenerate the TS types.
+- **Keep the OpenAPI snapshot current:** `tests/test_foundation.py` fails if `docs/openapi.json` does not match the live app, or if `docs/postman/` does not match it. After any route or schema change, re-export OpenAPI, regenerate the TS types, then re-run `scripts/export_postman.py`.
 - **Database sessions:** always depend on `DbSession` from `app/database/session.py`, never `Depends(get_db)`. Its `scope="function"` makes the commit run before the response is sent; the default scope would return a 2xx even when the commit fails.
 - **Timestamps:** use `UTCDateTime` (`app/core/types.py`) for every DTO timestamp.
 

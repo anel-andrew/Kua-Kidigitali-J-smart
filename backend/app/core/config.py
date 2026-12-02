@@ -58,8 +58,17 @@ class Settings(BaseSettings):
     payment_redirect_url: str | None = None
     payment_session_expires_seconds: int = 3600
     snippe_webhook_tolerance_seconds: int = 300
-    ai_provider: str = ""
-    ai_api_key: str = ""
+    # AI tutor (MEMORY D4): Claude answers, Voyage embeddings. Empty keys = AI unavailable (503).
+    anthropic_api_key: str = ""
+    ai_model: str = "claude-opus-5-5"
+    ai_effort: Literal["low", "medium", "high"] = "medium"
+    voyage_api_key: str = ""
+    voyage_base_url: str = "https://api.voyageai.com"
+    embedding_model: str = "voyage-4"
+    ai_top_k: int = 6
+    ai_min_similarity: float = 0.3
+    # Analytics (MEMORY D7): a learner is active after a learning action in this many days.
+    active_learner_days: int = 30
     storage_bucket: str = ""
 
     # File storage (BE-04). "local" keeps private objects on disk and serves them only through

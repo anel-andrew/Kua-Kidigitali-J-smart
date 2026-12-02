@@ -154,3 +154,12 @@ def test_committed_openapi_schema_matches_live_app() -> None:
     committed = json.loads(openapi_file.read_text(encoding="utf-8"))
     live = create_app().openapi()
     assert committed == live
+
+
+def test_committed_postman_collection_matches_openapi() -> None:
+    """docs/postman is generated from docs/openapi.json; re-run scripts/export_postman.py."""
+    from scripts.export_postman import COLLECTION, OPENAPI, build_collection
+
+    spec = json.loads(OPENAPI.read_text(encoding="utf-8"))
+    committed = json.loads(COLLECTION.read_text(encoding="utf-8"))
+    assert committed == build_collection(spec)
