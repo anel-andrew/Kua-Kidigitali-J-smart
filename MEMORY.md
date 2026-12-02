@@ -98,7 +98,7 @@ The project's long-lived memory: who owns what, what has been decided, what is s
 | D8 | Catalogue default for older editions | Proposed: catalogue shows the latest published edition; older ones appear in My Courses; prior learners are notified | Proposed |
 | D9 | Background job runner for `workers/` (file scanning, AI indexing, notifications) | Not specified | Open |
 | D10 | Malware scanning approach for uploads ("scan or quarantine") | Interim (2026-12-01): size limits + type allow-list checked against real content (magic bytes); a no-op `FileScanner` hook in `app/modules/files/service.py` marks files `failed` once a real scanner is plugged in | Open (interim in place) |
-| D11 | Snippe **Sessions** (hosted checkout) vs **Payments** API (own UI, one channel per call) | Proposed: Sessions, because the contract already returns a `checkout_url` and Snippe then handles the method choice (M-Pesa, Airtel, card, QR) | Proposed |
+| D11 | Snippe **Sessions** (hosted checkout) vs **Payments** API (own UI, one channel per call) | Proposed: Sessions, because the contract already returns a `checkout_url` and Snippe then handles the method choice (M-Pesa, Airtel, card, QR). **Implemented this way in Slice 4 (2026-12-02)** behind the `PaymentProvider` interface (`app/integrations/snippe/client.py`), so switching to the Payments API changes only the adapter | Implemented as proposed; confirm |
 | D12 | Who may create courses (`POST /courses`) | super_admin **and** tutors; a tutor who creates a course is auto-assigned to it, and the admin can reassign with `PUT /courses/{id}/tutors` | Decided (2026-12-01) |
 | D13 | File storage backend | Interim: `LocalDiskStorage` behind the `ObjectStorage` interface (`app/integrations/storage/local.py`), serving private files only through signed, short-lived `/files/{id}/content` links. A production object store (S3/R2/GCS) can replace it without API changes; choose it with D3 hosting | Decided for dev/test; production backend open |
 
@@ -126,6 +126,10 @@ The spec says "Snipe". The provider is **Snippe** (`https://api.snippe.sh`), a T
 ## Unverified facts / risks
 
 - **Snippe sandbox / test-mode access** has not been confirmed: whether test keys exist and how test payments are simulated. Confirm in the Snippe Dashboard before the payment slice. Never invent credentials or payload fields.
+- **Snippe session webhooks (unverified):**
+  - The docs list `payment.*` events, but they don't say whether a payment made through a hosted session echoes the session's `metadata` in `data.metadata`.
+  - The handler finds the payment by `metadata.payment_id` first, then by `data.reference`.
+  - Check this against a real sandbox event. If the metadata is not echoed, reconciliation (`scripts/reconcile_payments.py`) still settles the payment via `GET /api/v1/sessions/{reference}`.
 - The brand HEX values and typography are provisional.
 - The pilot needs demo content: 3 demo courses and 5 learners. It must not use real learner data.
 
@@ -168,3 +172,9 @@ The spec says "Snipe". The provider is **Snippe** (`https://api.snippe.sh`), a T
   - an edit updates the current revision in place until a submission references it, then creates a new one
   - fixed a latent bug from Slice 2: the race-recovery paths in enrolment and unit completion read ORM objects after `rollback()` expired them
   - contract notes are in `docs/API_CONTRACT.md` section 5b.
+- **2026-12-02**: Implemented Slice 4 (Payment, BE-09): Snippe hosted checkout (D11 as proposed), and the `payments` and `payment_events` tables (migration 0004, which also adds notification type `access_granted`).
+  - The webhook checks an HMAC-SHA256 signature over the raw body, compared in constant time, with a ±5-minute timestamp window, and drops repeated event IDs.
+  - Access is granted only when the payment, amount and currency all match. A mismatch permanently blocks that payment.
+  - The pending payment is committed before Snippe is called. An outage returns 503, and retrying with the same Idempotency-Key reopens the checkout.
+  - `scripts/reconcile_payments.py` settles payments whose webhooks never arrive.
+  - Tests use a fake provider; sandbox access is still unconfirmed.

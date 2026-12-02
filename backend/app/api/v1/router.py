@@ -10,6 +10,7 @@ from app.modules.courses.router import router as courses_router
 from app.modules.files.router import router as files_router
 from app.modules.grading.router import router as grading_router
 from app.modules.notifications.router import router as notifications_router
+from app.modules.payments.router import router as payments_router
 from app.modules.progress.router import router as progress_router
 from app.modules.submissions.router import router as submissions_router
 
@@ -42,3 +43,4 @@ api_v1_router.include_router(assessments_router)
 api_v1_router.include_router(submissions_router)
 api_v1_router.include_router(grading_router)
 api_v1_router.include_router(notifications_router)
+api_v1_router.include_router(payments_router)

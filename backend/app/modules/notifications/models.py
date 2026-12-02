@@ -17,6 +17,7 @@ class NotificationType(StrEnum):
     SUBMISSION_RECEIVED = "submission_received"
     NEW_VERSION = "new_version"
     TARGETED_SUPPORT = "targeted_support"
+    ACCESS_GRANTED = "access_granted"
 
 
 class Notification(UUIDPrimaryKeyMixin, Base):

@@ -5,7 +5,7 @@ A Swahili-language learning platform that teaches **Tanzanian entrepreneurs digi
 - They complete MCQ and practical assessments, build a portfolio, and ask an AI tutor that answers only from content they are entitled to.
 - Tutors manage the courses assigned to them; a super admin manages the platform.
 
-> **Status:** Slices 0 (Foundation), 1 (Identity / auth) 2 (Course: catalogue, versions, content, files, free enrolment) and 3 (Assessment: MCQ and practical work, review, gradebook, notifications) are implemented in `backend/`. Next up is Slice 4 (Payment). See [ROADMAP.md](ROADMAP.md).
+> **Status:** Slices 0 (Foundation), 1 (Identity / auth) 2 (Course: catalogue, versions, content, files, free enrolment) 3 (Assessment: MCQ and practical work, review, gradebook, notifications) and 4 (Payment: Snippe hosted checkout, verified webhooks, reconciliation; tested against a fake provider until sandbox access is confirmed) are implemented in `backend/`. Next up is Slice 5 (Versioning). See [ROADMAP.md](ROADMAP.md).
 
 ## Stack
 

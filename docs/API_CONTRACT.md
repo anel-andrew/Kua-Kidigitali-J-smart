@@ -314,6 +314,25 @@ These are additive to sections 3–5. `docs/openapi.json` is the exact schema; p
 - **Submission files:** visible to their owner, admins and staff of the course that received them; other learners get 404.
 - **New error codes:** `ATTEMPTS_EXHAUSTED`, `DEADLINE_PASSED`, `ASSESSMENTS_INCOMPLETE`.
 
+## 5c. Implementation notes (Slice 4, backend)
+
+- **`POST /payments`:**
+  - Requires the `Idempotency-Key` header (1–100 chars) and a body of `{version_id}`.
+  - Returns **201** with `status: pending` and `checkout_url` (Snippe hosted checkout). Open that URL to pay.
+  - Repeating the same key returns the same payment with **200**. If the first attempt hit an outage, the repeat also reopens the checkout.
+- **Amounts and fields:** the amount is always the version's current database price. The Payment DTO adds `currency` (`TZS`) and `created_at`, and `learner_id` and `confirmed_at` are always present.
+- **`POST /payments` errors:**
+  - 409 `ALREADY_OWNED`: the learner already has access, so there is no new charge
+  - 400 `INVALID_OPERATION`: a free version (use enrol instead) or an unpublished one
+  - 403: the caller is not a learner
+  - 503 `PROVIDER_UNAVAILABLE`: Snippe is down. The pending payment is kept, so retry with the same key.
+  - 502 `PROVIDER_UNAVAILABLE`: Snippe refused the request. The payment is marked `failed`.
+- **The checkout redirect never unlocks anything.** After it, poll `GET /payments/{id}` until `status` is `succeeded`, `failed` or `cancelled`. Access is granted only when Snippe confirms the payment to the server (webhook or reconciliation). The learner then gets an `access_granted` notification, and the version shows `owned: true`.
+- **Access stays permanent** after price edits or archiving.
+- **Who can see payments:** `GET /payments/{id}` is for the owner or the super admin; anyone else gets 404. `GET /payments` (super admin) filters by `status` and `version_id`.
+- **`POST /payments/snippe/webhook`** is provider-facing only and answers `{status}`. A bad signature returns 401 `INVALID_SIGNATURE`.
+- **New error code:** `INVALID_SIGNATURE`. **New notification type:** `access_granted`.
+
 ## 6. Contract change process
 
 1. Propose the change to the other developer and agree on the exact schema.

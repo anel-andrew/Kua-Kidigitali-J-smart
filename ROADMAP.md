@@ -65,18 +65,18 @@ MCQ correct-set grading, practical upload, review draft → publish, gradebook, 
 
 ## Slice 4: Payment (BE-09)
 Sandbox initiation → pending → verified success; replay and amount mismatch; access per version.
-- [ ] **Confirm Snippe sandbox / test-mode access** and create a key with collection scopes only. Decide D11 (Sessions vs Payments API). See MEMORY, "Payment provider: Snippe"
-- [ ] `payments`, `payment_events`; `integrations/snippe/` adapter
-- [ ] `POST /payments`, `GET /payments/{id}`, `GET /payments`, `POST /payments/snippe/webhook`, reconciliation job
+- [ ] **Confirm Snippe sandbox / test-mode access** and create a key with collection scopes only (still open: the code is tested against a fake provider). D11 implemented as proposed (Sessions). See MEMORY, "Payment provider: Snippe"
+- [x] `payments`, `payment_events`; `integrations/snippe/` adapter
+- [x] `POST /payments`, `GET /payments/{id}`, `GET /payments`, `POST /payments/snippe/webhook`, reconciliation job
 - **Acceptance tests**
-  - [ ] the redirect never unlocks; only a verified callback (or reconciliation) does
-  - [ ] amount, currency or reference mismatch → no unlock
-  - [ ] webhook replay → no double processing (`provider_event_id` unique)
-  - [ ] bad or missing signature, a timestamp over 5 min old, or a re-serialized body → rejected
-  - [ ] Snippe Idempotency-Key is at most 30 characters; a paid price below 500 TZS is rejected at publish
-  - [ ] provider timeout or outage is recoverable (pending → reconciled)
-  - [ ] an already-owned version → no new charge
-  - [ ] access stays permanent after a price edit
+  - [x] the redirect never unlocks; only a verified callback (or reconciliation) does
+  - [x] amount, currency or reference mismatch → no unlock
+  - [x] webhook replay → no double processing (`provider_event_id` unique)
+  - [x] bad or missing signature, a timestamp over 5 min old, or a re-serialized body → rejected
+  - [x] Snippe Idempotency-Key is at most 30 characters; a paid price below 500 TZS is rejected at publish
+  - [x] provider timeout or outage is recoverable (pending → reconciled)
+  - [x] an already-owned version → no new charge
+  - [x] access stays permanent after a price edit
 
 ## Slice 5: Versioning (BE-02 editions)
 Blank new edition, independent price, old grades and permanent access retained.
