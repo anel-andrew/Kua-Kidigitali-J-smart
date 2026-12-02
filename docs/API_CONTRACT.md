@@ -257,8 +257,62 @@ These clarify behaviour the frontend relies on. They add no new request or respo
   - an archived version returns 400 `INVALID_OPERATION`
   - only learners can enrol (403)
 - **Locks:** a unit is locked until every *required* unit before it is complete. Locked content (`/units/{id}/resources`, `/units/{id}/tools`, `/units/{id}/complete`) answers 403 `UNIT_LOCKED`.
-- **Progress:** `progress_percent` is the share of required units completed (all units if none are required). `grade_percent` stays `null` until assessments arrive in Slice 3. Once an enrollment is `completed` it stays completed.
+- **Progress:** `progress_percent` is the share of required units completed (all units if none are required). `grade_percent` is defined in section 5b. Once an enrollment is `completed` it stays completed.
 - **New error codes:** `PAYMENT_REQUIRED`, `PUBLISH_VALIDATION_FAILED`, `UNIT_LOCKED`, `FILE_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE`.
+
+## 5b. Implementation notes (Slice 3, backend)
+
+These are additive to sections 3–5. `docs/openapi.json` is the exact schema; please review the new fields before building screens on them.
+
+- **Two assessment views.** Course staff get `Assessment`: questions with `correct_option_ids`, plus `revision_number` and `submission_count`. Learners get `LearnerAssessment`, which never contains correct answers and adds:
+  - `attempts_used`, `attempts_remaining`, `can_submit`
+  - `allowed_mime_types`, `max_file_bytes`
+  - `best_score_percent`, `passed`, `requirement_met`, `locked`
+
+  Both carry `revision_id` and `version_id`. Each question has `selection_mode` (`single` or `multiple`).
+- **Creating assessments (`POST /units/{id}/assessments`):**
+  - Options are sent as `questions: [{text, points, options: [{text, correct}]}]`.
+  - Type rules:
+    - `mcq`: at least one question, each with 2–10 options and at least one correct; `graded` defaults to true.
+    - `practical`: no questions; a graded practical needs `review_required`.
+    - `exercise`: not graded, not reviewed, no attempt limit.
+  - `pass_mark` (0–100) needs `graded`. `deadline` must be in the future. `max_attempts` is null for unlimited.
+- **Editing (`PATCH /assessments/{id}`):** the type cannot change, and `questions` replaces all questions. While no submission references the current revision, the edit updates it in place (same `revision_id`). After that, an edit creates a new revision with a new `revision_id`, new question and option IDs, and `revision_number + 1`. Old submissions and grades keep pointing at their revision.
+- **Deleting:** an assessment, or a unit whose assessments have submissions, cannot be deleted (409).
+- **Submitting (`POST /assessments/{id}/submissions`):**
+  - The `Idempotency-Key` header is required (1–100 chars). Repeating a key returns the original attempt with **200** instead of 201.
+  - `revision_id` must be current, else 409 `STALE_REVISION`: reload and resubmit.
+  - `mcq`: `answers` only. Unanswered questions score 0. Unknown question or option IDs, or two options on a `single` question, return 422.
+  - `practical`: at least one ready `submission` file you uploaded, or an https link (max 10 each).
+  - Errors: 409 `ATTEMPTS_EXHAUSTED`, 409 `DEADLINE_PASSED`, 403 `UNIT_LOCKED`/`FORBIDDEN` (not entitled), 400 for exercises.
+  - MCQ is scored exact-set: a question earns its points only if the selected set equals the correct set. Score = earned / total × 100, two decimals.
+- **Exercises:** `POST /assessments/{id}/complete` returns `{assessment, submission, enrollment}` and is idempotent. The submission status is `submitted`.
+- **Submission statuses:**
+  - `graded`: an MCQ, or a published review
+  - `awaiting_review`: a practical with `review_required`
+  - `stored_ungraded`: a practical without review
+  - `revision_requested`: returned by the tutor; does not use up an attempt
+- **`GET /submissions/{id}`** returns `{submission, assessment, review}`. `assessment` is the revision that was answered, in the caller's view. `review`, including drafts, is staff-only and always `null` for learners. Other learners get 404.
+- **Review (`PATCH /submissions/{id}/review`)**, practical submissions only, course staff only:
+  - `draft` stays private.
+  - `publish` sets `graded` with `score_percent` (required if graded, must be null if not) and `feedback`. Re-publishing updates the result but never sends a second notification.
+  - `request_revision` needs `feedback`.
+  - A score outside 0–100 returns 422. A returned (revision-requested) submission returns 409.
+- **`GET /review-queue`:** defaults to `status=awaiting_review`, oldest first. Tutors see only their assigned courses.
+- **Grades (MEMORY D1):** each assessment's score is the learner's **best** graded attempt. `Enrollment.grade_percent` is the equal-weight mean of those scores over graded assessments (round-half-up to 2 decimals), or `null` when there are none.
+- **`GET /me/grades`** returns per enrollment `{enrollment_id, version_id, grade_percent, pending_count, assessments: [{assessment_id, title, required, score_percent, status, pending, passed}]}`. Only graded assessments are listed.
+- **`GET /me/assessments`** returns `{assessment, version_id, latest_submission, locked}`. Locked entries have `questions: []` and `can_submit: false`.
+- **Unit completion (MEMORY D2):** `POST /units/{id}/complete` answers 409 `ASSESSMENTS_INCOMPLETE` while a required assessment in the unit is unmet. `field_errors.assessment_ids` lists them, comma-separated. A required assessment is met when:
+  - with a pass mark: the best score ≥ the pass mark
+  - otherwise: any non-returned attempt (exercise: completed)
+
+  It also stops blocking once the learner can no longer submit (attempts used or deadline passed) and nothing is awaiting review.
+- **Notifications:** `GET /notifications?unread_only=true`. `PATCH /notifications/{id}` with `{read: true|false}`; another user's notification returns 404.
+  - `type` is one of `feedback_published`, `revision_requested`, `submission_received` (to assigned tutors when `notify_tutor`), `new_version` (to learners of earlier editions on publish) and `targeted_support`.
+  - Event titles and messages are in Swahili. `target_path` is `/submissions/{id}` or `/versions/{id}`.
+  - `POST /notifications/targeted` returns 422 if any recipient is not enrolled in that version, and 403 for unassigned tutors.
+- **Submission files:** visible to their owner, admins and staff of the course that received them; other learners get 404.
+- **New error codes:** `ATTEMPTS_EXHAUSTED`, `DEADLINE_PASSED`, `ASSESSMENTS_INCOMPLETE`.
 
 ## 6. Contract change process
 

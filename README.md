@@ -5,7 +5,7 @@ A Swahili-language learning platform that teaches **Tanzanian entrepreneurs digi
 - They complete MCQ and practical assessments, build a portfolio, and ask an AI tutor that answers only from content they are entitled to.
 - Tutors manage the courses assigned to them; a super admin manages the platform.
 
-> **Status:** Slices 0 (Foundation), 1 (Identity / auth) and 2 (Course: catalogue, versions, content, files, free enrolment) are implemented in `backend/`. Next up is Slice 3 (Assessment). See [ROADMAP.md](ROADMAP.md).
+> **Status:** Slices 0 (Foundation), 1 (Identity / auth) 2 (Course: catalogue, versions, content, files, free enrolment) and 3 (Assessment: MCQ and practical work, review, gradebook, notifications) are implemented in `backend/`. Next up is Slice 4 (Payment). See [ROADMAP.md](ROADMAP.md).
 
 ## Stack
 
@@ -76,6 +76,6 @@ Required environment variables are listed in [`backend/.env.example`](backend/.e
 - No unapproved features in this release: no general messaging, OAuth tool integrations, AI-generated assessments or certificates.
 
 ## Decisions to document here (from the spec)
-- **Attempt-selection rule** (which attempt counts toward the grade): _TBD, see MEMORY D1_
-- **Pass-to-progress policy** (does failing a pass mark block progress?): _TBD, see MEMORY D2_
+- **Attempt-selection rule** (decided 2026-12-02, MEMORY D1): the **best** graded attempt counts, so retrying never lowers a grade. The course grade is the equal-weight mean of those scores, and `null` when there are none.
+- **Pass-to-progress policy** (decided 2026-12-02, MEMORY D2): a required assessment with a pass mark blocks its unit until the learner passes. It stops blocking (recorded as not passed) once the learner has no attempts left or the deadline has passed. Optional work never blocks.
 - **Hosting, AI provider, Snippe authentication:** _TBD, see MEMORY D3–D5_

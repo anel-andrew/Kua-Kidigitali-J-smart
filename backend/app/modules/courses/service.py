@@ -47,6 +47,7 @@ from app.modules.courses.schemas import (
 )
 from app.modules.files.models import FilePurpose
 from app.modules.files.service import FileService
+from app.modules.notifications.service import notify_new_version
 from app.modules.progress.models import Enrollment
 
 _NON_NULLABLE_FIELDS = frozenset({"title", "tags", "structure", "access_type", "price_tzs"})
@@ -435,8 +436,9 @@ class CourseService:
         version.status = VersionStatus.PUBLISHED
         version.published_at = utc_now()
         await self.db.flush()
+        # Same transaction: the version is published only if its notices are recorded too.
+        await notify_new_version(self.db, version)
         await self.db.refresh(version)
-        # TODO(BE-11): notify learners of earlier editions once notifications exist (Slice 3).
         return Version.model_validate(version)
 
     async def archive_version(self, actor: ActorProtocol, version_id: uuid.UUID) -> Version:

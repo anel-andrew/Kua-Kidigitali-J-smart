@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+import uuid
 from collections.abc import AsyncGenerator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -160,3 +162,30 @@ async def create_synthetic_user(
 def auth_headers_for(user: User, settings: Settings) -> dict[str, str]:
     token, _ = create_access_token(user_id=user.id, role=user.role.value, settings=settings)
     return {"Authorization": f"Bearer {token}"}
+
+
+@dataclass
+class Person:
+    id: uuid.UUID
+    headers: dict[str, str]
+
+
+@pytest.fixture
+async def people(
+    session_factory: async_sessionmaker[AsyncSession], test_settings: Settings
+) -> dict[str, Person]:
+    """One synthetic user per role, plus a second tutor and learner for scope checks."""
+    specs = {
+        "admin": UserRole.SUPER_ADMIN,
+        "tutor": UserRole.TUTOR,
+        "tutor2": UserRole.TUTOR,
+        "learner": UserRole.LEARNER,
+        "learner2": UserRole.LEARNER,
+    }
+    result: dict[str, Person] = {}
+    for key, role in specs.items():
+        user = await create_synthetic_user(
+            session_factory, name=key.title(), email=f"{key}@example.com", role=role
+        )
+        result[key] = Person(id=user.id, headers=auth_headers_for(user, test_settings))
+    return result

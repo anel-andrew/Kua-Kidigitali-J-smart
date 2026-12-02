@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
 from app.core.permissions import ActorProtocol, UserRole, ensure_active_user, ensure_roles
 from app.integrations.storage.local import ObjectStorage
+from app.modules.assessments.service import delete_unit_assessments
 from app.modules.content.models import Resource, ResourceType, Tool, Unit, UnitTool
 from app.modules.content.schemas import (
     CreateResourceRequest,
@@ -228,6 +229,7 @@ class ContentService:
                 code=ErrorCode.CONFLICT,
                 message="This unit has learner progress and cannot be deleted.",
             )
+        await delete_unit_assessments(self.db, unit.id)
         await self.db.execute(delete(UnitTool).where(UnitTool.unit_id == unit.id))
         await self.db.execute(delete(Resource).where(Resource.unit_id == unit.id))
         await self.db.delete(unit)

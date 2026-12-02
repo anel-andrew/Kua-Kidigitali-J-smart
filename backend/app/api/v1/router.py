@@ -3,11 +3,15 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from app.modules.assessments.router import router as assessments_router
 from app.modules.auth.router import auth_router, me_router, users_router
 from app.modules.content.router import router as content_router
 from app.modules.courses.router import router as courses_router
 from app.modules.files.router import router as files_router
+from app.modules.grading.router import router as grading_router
+from app.modules.notifications.router import router as notifications_router
 from app.modules.progress.router import router as progress_router
+from app.modules.submissions.router import router as submissions_router
 
 
 class HealthResponse(BaseModel):
@@ -34,3 +38,7 @@ api_v1_router.include_router(courses_router)
 api_v1_router.include_router(content_router)
 api_v1_router.include_router(files_router)
 api_v1_router.include_router(progress_router)
+api_v1_router.include_router(assessments_router)
+api_v1_router.include_router(submissions_router)
+api_v1_router.include_router(grading_router)
+api_v1_router.include_router(notifications_router)

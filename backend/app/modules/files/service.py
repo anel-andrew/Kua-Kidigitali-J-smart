@@ -15,12 +15,14 @@ from app.core.errors import AppError, ErrorCode
 from app.core.permissions import ActorProtocol, UserRole, ensure_active_user
 from app.database.base import utc_now
 from app.integrations.storage.local import ObjectStorage, ObjectTooLargeError
+from app.modules.assessments.models import Assessment
 from app.modules.content.models import Resource, Unit
 from app.modules.courses.access import is_course_staff
 from app.modules.courses.models import CourseVersion, VersionStatus
 from app.modules.files.models import FilePurpose, FileStatus, StoredFile
 from app.modules.files.schemas import File, FileAccess
 from app.modules.progress.service import ensure_unit_content_access
+from app.modules.submissions.models import Submission, SubmissionFile
 
 # Allowed types are decided from the file's actual bytes, never from its name or the
 # client-declared Content-Type (SECURITY.md §4).
@@ -188,7 +190,20 @@ class FileService:
                 return True
             return False
 
-        # Submission files: owner or admin only until assessment review scope exists (Slice 3).
+        # Submission files: the learner (owner), an admin, or staff of the course whose
+        # assessment received the submission. Never other learners.
+        rows = await self.db.execute(
+            select(CourseVersion.course_id)
+            .join(Unit, Unit.version_id == CourseVersion.id)
+            .join(Assessment, Assessment.unit_id == Unit.id)
+            .join(Submission, Submission.assessment_id == Assessment.id)
+            .join(SubmissionFile, SubmissionFile.submission_id == Submission.id)
+            .where(SubmissionFile.file_id == file.id)
+            .distinct()
+        )
+        for course_id in rows.scalars().all():
+            if await is_course_staff(self.db, actor, course_id):
+                return True
         return False
 
     async def _visible_file(self, actor: ActorProtocol, file_id: uuid.UUID) -> StoredFile:
