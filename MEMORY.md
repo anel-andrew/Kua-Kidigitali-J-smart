@@ -178,3 +178,10 @@ The spec says "Snipe". The provider is **Snippe** (`https://api.snippe.sh`), a T
   - The pending payment is committed before Snippe is called. An outage returns 503, and retrying with the same Idempotency-Key reopens the checkout.
   - `scripts/reconcile_payments.py` settles payments whose webhooks never arrive.
   - Tests use a fake provider; sandbox access is still unconfirmed.
+- **2026-12-02**: Slice 5 (Versioning): no code changes were needed. The edition rules were already built in Slices 2–4: blank new editions, numbering under a parent row lock, separate enrolment and purchase, new-edition notices, and access kept on archive. Added `tests/test_versioning_slice.py`, which covers:
+  - concurrent edition numbering (PostgreSQL)
+  - separate purchase at the new edition's own price
+  - earlier editions keeping access, completion, grades and submissions after a new edition is published and the old one archived
+  - per-edition isolation of progress and grades
+
+  Isolation of the AI corpus is checked in Slice 6.
