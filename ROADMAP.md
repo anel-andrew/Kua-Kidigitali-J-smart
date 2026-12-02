@@ -80,12 +80,12 @@ Sandbox initiation → pending → verified success; replay and amount mismatch;
 
 ## Slice 5: Versioning (BE-02 editions)
 Blank new edition, independent price, old grades and permanent access retained.
-- [ ] `POST /courses/{id}/versions` (parent lock), publish with a "new edition" notification
+- [x] `POST /courses/{id}/versions` (parent lock), publish with a "new edition" notification
 - **Acceptance tests**
-  - [ ] simultaneous version creation gives unique numbers
-  - [ ] the new edition is blank (nothing copied), has its own price, and must be bought separately
-  - [ ] old-edition learners keep access, progress and grades; archiving does not revoke entitlement
-  - [ ] enrolments, progress, grades and AI corpus are isolated per version
+  - [x] simultaneous version creation gives unique numbers
+  - [x] the new edition is blank (nothing copied), has its own price, and must be bought separately
+  - [x] old-edition learners keep access, progress and grades; archiving does not revoke entitlement
+  - [~] enrolments, progress, grades and AI corpus are isolated per version (all but the AI corpus, which arrives in Slice 6)
 
 ## Slice 6: AI & analytics (BE-10, BE-12, BE-13)
 Authorized retrieval, locked recommendations, real scoped metrics, portfolio and targeted support.
