@@ -31,7 +31,7 @@ To read a .docx as text, extract it with unzip:
 
 ## Status and commands
 
-Slices 0 (Foundation) and 1 (Identity, BE-01) are implemented in `backend/`: FastAPI on Python 3.12+, async SQLAlchemy 2.0, psycopg v3, Alembic, pytest and ruff. Run everything from `backend/`. On Windows, use `.venv\Scripts\python.exe` in place of `python`.
+Slices 0 (Foundation), 1 (Identity, BE-01) and 2 (Course: BE-02, BE-03, BE-04, BE-08 free path) are implemented in `backend/`: FastAPI on Python 3.12+, async SQLAlchemy 2.0, psycopg v3, Alembic, pytest and ruff. Run everything from `backend/`. On Windows, use `.venv\Scripts\python.exe` in place of `python`.
 
 ```bash
 python -m venv .venv && .venv/Scripts/pip install -e ".[dev]"   # setup (Linux/macOS: .venv/bin/pip)

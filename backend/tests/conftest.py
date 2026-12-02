@@ -4,6 +4,7 @@ import asyncio
 import os
 import sys
 from collections.abc import AsyncGenerator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -20,6 +21,7 @@ from sqlalchemy.pool import NullPool, StaticPool
 from app.core.config import Settings, get_settings
 from app.core.permissions import UserRole
 from app.core.security import auth_rate_limiter, create_access_token, hash_password
+from app.database import models as _models  # noqa: F401  (registers every model)
 from app.database.base import Base
 from app.database.session import engine_kwargs_for, get_db
 from app.main import create_app
@@ -38,7 +40,7 @@ if sys.platform == "win32":
 
 
 @pytest.fixture
-def test_settings() -> Settings:
+def test_settings(tmp_path: Path) -> Settings:
     return Settings(
         environment="test",
         database_url=os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:"),
@@ -46,6 +48,8 @@ def test_settings() -> Settings:
         cookie_secure=False,
         cors_origins="http://localhost:3000,https://app.kuakidijitali.example",
         auth_rate_limit_per_minute=20,
+        local_storage_dir=str(tmp_path / "storage"),
+        public_api_base_url="http://testserver",
     )
 
 

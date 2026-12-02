@@ -56,6 +56,16 @@ class Settings(BaseSettings):
     ai_api_key: str = ""
     storage_bucket: str = ""
 
+    # File storage (BE-04). "local" keeps private objects on disk and serves them only through
+    # signed, short-lived API links; an object-store adapter can replace it later (MEMORY D13).
+    storage_backend: Literal["local"] = "local"
+    local_storage_dir: str = "var/storage"
+    public_api_base_url: str = "http://localhost:8000"
+    file_url_expire_seconds: int = 300
+    max_thumbnail_bytes: int = 5 * 1024 * 1024
+    max_resource_bytes: int = 500 * 1024 * 1024
+    max_submission_bytes: int = 25 * 1024 * 1024
+
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:

@@ -222,6 +222,44 @@ Rates and averages are `null` when the denominator is zero.
 | `GET /versions/{id}/knowledge-status` | none | `{status, ready_count, failed_count}` | Staff |
 | `POST /versions/{id}/knowledge-reindex` | none | `{status}` | Staff |
 
+## 5a. Implementation notes (Slice 2, backend)
+
+These clarify behaviour the frontend relies on. They add no new request or response fields beyond the contract above; `docs/openapi.json` is the exact schema.
+
+- **Auth on reads:** `GET /courses` and `GET /versions/{id}` work without a token (public catalogue). With a token, `owned` reflects the caller's enrollments.
+- **`GET /versions/{id}`** returns a `VersionSummary` (Version + `owned`, `public_outline`, `thumbnail_url`). Drafts, and archived versions the caller does not own, answer **404**.
+- **Catalogue:** `GET /courses` lists the latest published edition of each course. Older editions stay reachable through `GET /courses/{id}/versions` and the learner's enrollments.
+- **Tags** are stored lower-cased and de-duplicated. `?tag=` matching is case-insensitive.
+- **Prices:** free versions must have `price_tzs` 0. Paid versions need `price_tzs` >= 500 (the Snippe minimum). This is checked on create, on every edit and at publish.
+- **Publish (`POST /versions/{id}/publish`)** fails with 422 `PUBLISH_VALIDATION_FAILED`, with `field_errors` keyed by `title`, `price_tzs`, `units` or `resources`. It needs:
+  - a title
+  - a valid price
+  - at least one unit (exactly one if `standalone`)
+  - at least one resource in every unit
+- **Units:** `position` is unique per version. Creating a unit at a taken position returns 409. `PATCH /units/{id}` with a new `position` moves the unit and shifts the units in between. A unit with learner progress cannot be deleted (409).
+- **Resource fields by type:**
+  - `pdf` needs `file_id` (a ready PDF the caller uploaded)
+  - `video_upload` needs `file_id` (a ready MP4/WebM)
+  - `youtube` needs an https `url` on youtube.com or youtu.be
+  - `drive` needs an https `url` on drive.google.com or docs.google.com
+  - `text` needs `text`
+  - `transcript` is allowed only on video types
+  - fields that do not apply to the type are rejected with 422
+- **Files (`POST /files`, multipart `file` + `purpose`):**
+  - `thumbnail` (staff): PNG, JPEG or WebP, up to 5 MB
+  - `resource` (staff): PDF, MP4 or WebM, up to 500 MB
+  - `submission` (learner): PDF, PNG, JPEG or WebP, up to 25 MB
+  - The type is detected from the file content, not its name. Failures return 422 `UNSUPPORTED_FILE_TYPE` or `FILE_TOO_LARGE`.
+  - Files are `ready` immediately for now (no async scan yet, MEMORY D10).
+- **Signed links:** `GET /files/{id}/access` returns a URL that expires after 5 minutes. With the local storage backend it points at `/api/v1/files/{id}/content?expires=...&signature=...`, which is not part of the documented schema and needs no auth header. Unknown and unauthorized files both answer 404.
+- **Enrolment:** `POST /versions/{id}/enroll` returns **201** when it creates the enrollment and **200** when it already exists. Errors:
+  - a paid version returns 400 `PAYMENT_REQUIRED`
+  - an archived version returns 400 `INVALID_OPERATION`
+  - only learners can enrol (403)
+- **Locks:** a unit is locked until every *required* unit before it is complete. Locked content (`/units/{id}/resources`, `/units/{id}/tools`, `/units/{id}/complete`) answers 403 `UNIT_LOCKED`.
+- **Progress:** `progress_percent` is the share of required units completed (all units if none are required). `grade_percent` stays `null` until assessments arrive in Slice 3. Once an enrollment is `completed` it stays completed.
+- **New error codes:** `PAYMENT_REQUIRED`, `PUBLISH_VALIDATION_FAILED`, `UNIT_LOCKED`, `FILE_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE`.
+
 ## 6. Contract change process
 
 1. Propose the change to the other developer and agree on the exact schema.
