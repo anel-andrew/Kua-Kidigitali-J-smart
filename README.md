@@ -5,7 +5,7 @@ A Swahili-language learning platform that teaches **Tanzanian entrepreneurs digi
 - They complete MCQ and practical assessments, build a portfolio, and ask an AI tutor that answers only from content they are entitled to.
 - Tutors manage the courses assigned to them; a super admin manages the platform.
 
-> **Status:** Slices 0 (Foundation), 1 (Identity / auth) 2 (Course: catalogue, versions, content, files, free enrolment) 3 (Assessment: MCQ and practical work, review, gradebook, notifications) and 4 (Payment: Snippe hosted checkout, verified webhooks, reconciliation; tested against a fake provider until sandbox access is confirmed) are implemented in `backend/`, and Slice 5 (Versioning) is covered by acceptance tests. Next up is Slice 6 (AI and analytics). See [ROADMAP.md](ROADMAP.md).
+> **Status:** Slices 0 (Foundation), 1 (Identity / auth) 2 (Course: catalogue, versions, content, files, free enrolment) 3 (Assessment: MCQ and practical work, review, gradebook, notifications) and 4 (Payment: Snippe hosted checkout, verified webhooks, reconciliation; tested against a fake provider until sandbox access is confirmed) are implemented in `backend/`, Slice 5 (Versioning) is covered by acceptance tests, and Slice 6 (AI tutor, recommendations, analytics) is implemented against fake AI providers until real keys are added. All six delivery slices are done; next are the pilot and handoff items in ROADMAP.md. See [ROADMAP.md](ROADMAP.md).
 
 ## Stack
 
@@ -78,4 +78,6 @@ Required environment variables are listed in [`backend/.env.example`](backend/.e
 ## Decisions to document here (from the spec)
 - **Attempt-selection rule** (decided 2026-12-02, MEMORY D1): the **best** graded attempt counts, so retrying never lowers a grade. The course grade is the equal-weight mean of those scores, and `null` when there are none.
 - **Pass-to-progress policy** (decided 2026-12-02, MEMORY D2): a required assessment with a pass mark blocks its unit until the learner passes. It stops blocking (recorded as not passed) once the learner has no attempts left or the deadline has passed. Optional work never blocks.
-- **Hosting, AI provider, Snippe authentication:** _TBD, see MEMORY D3–D5_
+- **AI provider** (decided 2026-12-02, MEMORY D4): Claude (`claude-opus-5-5`) answers from Voyage (`voyage-4`) embeddings stored in PostgreSQL. Retrieval is limited to the learner's owned versions and unlocked units.
+- **Active learners** (decided 2026-12-02, MEMORY D7): a learning action in the last 30 days.
+- **Hosting:** _TBD, see MEMORY D3_. **Snippe authentication:** decided, see MEMORY D5.

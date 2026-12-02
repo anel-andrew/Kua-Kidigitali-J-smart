@@ -85,19 +85,19 @@ Blank new edition, independent price, old grades and permanent access retained.
   - [x] simultaneous version creation gives unique numbers
   - [x] the new edition is blank (nothing copied), has its own price, and must be bought separately
   - [x] old-edition learners keep access, progress and grades; archiving does not revoke entitlement
-  - [~] enrolments, progress, grades and AI corpus are isolated per version (all but the AI corpus, which arrives in Slice 6)
+  - [x] enrolments, progress, grades and AI corpus are isolated per version (AI corpus: chunks are per version and retrieval is limited to owned versions, Slice 6)
 
 ## Slice 6: AI & analytics (BE-10, BE-12, BE-13)
 Authorized retrieval, locked recommendations, real scoped metrics, portfolio and targeted support.
-- [ ] **Decide D4 (AI provider / vector store) and D7 (active-learner period)**
-- [ ] `knowledge_chunks` (+ optional `conversations`); indexing worker; `POST /ai/chat`; knowledge status / reindex
-- [ ] `GET /recommendations`; analytics overview / version / revenue
+- [x] **Decide D4 (AI provider / vector store) and D7 (active-learner period)**: Claude + Voyage, JSON vectors in PostgreSQL for now; 30 days
+- [x] `knowledge_chunks` (+ optional `conversations`); indexing worker; `POST /ai/chat`; knowledge status / reindex
+- [x] `GET /recommendations`; analytics overview / version / revenue
 - **Acceptance tests**
-  - [ ] retrieval excludes non-entitled versions and locked units; course scope narrows it
-  - [ ] prompt-injection attempts cannot reach other content; missing material → no answer; provider outage → 503
-  - [ ] recommendations use public metadata only, with no draft or archived leakage
-  - [ ] analytics: scope applied before aggregation, `null` on a zero denominator, mixed graded/ungraded handled, tutors get no platform revenue
-  - [ ] the portfolio includes ungraded practical work and nothing from other learners
+  - [x] retrieval excludes non-entitled versions and locked units; course scope narrows it
+  - [x] prompt-injection attempts cannot reach other content; missing material → no answer; provider outage → 503
+  - [x] recommendations use public metadata only, with no draft or archived leakage
+  - [x] analytics: scope applied before aggregation, `null` on a zero denominator, mixed graded/ungraded handled, tutors get no platform revenue
+  - [x] the portfolio includes ungraded practical work and nothing from other learners
 
 ---
 

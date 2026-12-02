@@ -91,10 +91,10 @@ The project's long-lived memory: who owns what, what has been decided, what is s
 | D1 | **Attempt-selection rule:** which attempt counts toward the grade (latest, best, first?) | **Best attempt:** the highest graded score counts, so a retry never lowers a grade. Only attempts against a graded revision count. An attempt returned with a revision request does not use up an attempt. Code: `app/modules/grading/policy.py` | Decided (2026-12-02) |
 | D2 | **Pass-to-progress policy:** does failing a pass mark block unit completion? | **Must pass, until the learner can no longer submit.** A required assessment with a pass mark blocks completing its unit until the best score reaches the mark. Without a pass mark, any non-returned attempt (exercises: completion) meets it. It stops blocking, recorded as not passed, once every attempt is used **or the deadline has passed**, and no attempt is still awaiting review. Optional assessments never block. Code: `app/modules/grading/policy.py` | Decided (2026-12-02) |
 | D3 | Hosting / deployment target | No provider imposed | Open |
-| D4 | AI provider, embedding model, vector store (pgvector vs external) | The adapter keeps the HTTP shape stable | Open |
+| D4 | AI provider, embedding model, vector store (pgvector vs external) | **Claude `claude-opus-5-5`** (Anthropic SDK, medium effort, document citations, server-side refusal fallbacks) answers. **Voyage `voyage-4`** (1024-d) embeds. Vectors are stored as JSON arrays in PostgreSQL (`knowledge_chunks`). Retrieval filters authorized versions and unlocked units in SQL, then scores in Python. pgvector was the plan, but neither the local PostgreSQL nor CI's `postgres:18` image has the extension; switch when hosting (D3) provides it. Only `_candidates`/ranking in `app/modules/ai/service.py` change. Adapters: `app/integrations/ai/providers.py` | Decided (2026-12-02) |
 | D5 | Snippe authentication and webhook signature scheme | Bearer `snp_…` API key; HMAC-SHA256 webhook signature (see "Payment provider: Snippe" below) | Decided (2026-12-01) |
 | D6 | Auth library / password hash algorithm | Argon2id (`pwdlib[argon2]`), HS256 JWT access tokens (`PyJWT`), SHA-256 hashed refresh sessions (`kk_refresh_token` HttpOnly cookie), double-submit CSRF (`kk_csrf_token` cookie + `X-CSRF-Token` header), SQLAlchemy 2.0 async + `psycopg` v3 + Alembic | Decided (2026-12-01) |
-| D7 | Definition of the "active learners" period for analytics | Define jointly | Open |
+| D7 | Definition of the "active learners" period for analytics | A learner with a learning action (enrolment, unit completion or submission) in the **last 30 days** (`ACTIVE_LEARNER_DAYS`). `from`/`to` on `GET /analytics/overview` replace the window | Decided (2026-12-02) |
 | D8 | Catalogue default for older editions | Proposed: catalogue shows the latest published edition; older ones appear in My Courses; prior learners are notified | Proposed |
 | D9 | Background job runner for `workers/` (file scanning, AI indexing, notifications) | Not specified | Open |
 | D10 | Malware scanning approach for uploads ("scan or quarantine") | Interim (2026-12-01): size limits + type allow-list checked against real content (magic bytes); a no-op `FileScanner` hook in `app/modules/files/service.py` marks files `failed` once a real scanner is plugged in | Open (interim in place) |
@@ -185,3 +185,12 @@ The spec says "Snipe". The provider is **Snippe** (`https://api.snippe.sh`), a T
   - per-edition isolation of progress and grades
 
   Isolation of the AI corpus is checked in Slice 6.
+- **2026-12-02**: Implemented Slice 6 (AI and analytics: BE-10, BE-12, BE-13). D4 and D7 decided.
+  - **AI tutor:** `POST /ai/chat` retrieves only from the learner's owned versions and unlocked units; the scope is computed on the server before any provider call.
+    - If no material matches, it returns a fixed Swahili answer and calls no provider.
+    - A provider outage returns 503.
+    - Sources come from Claude's document citations.
+  - **Indexing:** staff call `POST /versions/{id}/knowledge-reindex` and `GET .../knowledge-status`. Indexing runs synchronously until D9 decides a job runner. Text resources and transcripts are indexed; PDFs are not yet (they are counted in `failed_count`).
+  - **Recommendations:** `GET /recommendations` uses public metadata only.
+  - **Analytics:** overview, per-version stats and revenue, scoped before aggregation, with `null` on zero denominators.
+  - Migration 0005. `anthropic` added and `httpx` moved to runtime dependencies. Tests use fake providers; the real Anthropic and Voyage keys still need to be created.

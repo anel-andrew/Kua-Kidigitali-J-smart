@@ -3,6 +3,8 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from app.modules.ai.router import router as ai_router
+from app.modules.analytics.router import router as analytics_router
 from app.modules.assessments.router import router as assessments_router
 from app.modules.auth.router import auth_router, me_router, users_router
 from app.modules.content.router import router as content_router
@@ -44,3 +46,5 @@ api_v1_router.include_router(submissions_router)
 api_v1_router.include_router(grading_router)
 api_v1_router.include_router(notifications_router)
 api_v1_router.include_router(payments_router)
+api_v1_router.include_router(ai_router)
+api_v1_router.include_router(analytics_router)

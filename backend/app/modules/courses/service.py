@@ -95,6 +95,12 @@ class CourseService:
         if errors:
             raise _validation_error(errors, "Invalid price for this access type.")
 
+    async def summaries(
+        self, versions: Sequence[CourseVersion], actor: ActorProtocol | None
+    ) -> list[VersionSummary]:
+        """Catalogue views (public metadata plus `owned`) for the given versions."""
+        return await self._summaries(versions, actor)
+
     async def _summaries(
         self, versions: Sequence[CourseVersion], actor: ActorProtocol | None
     ) -> list[VersionSummary]:

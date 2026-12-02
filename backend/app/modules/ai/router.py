@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+
+from app.core.config import Settings, get_settings
+from app.core.pagination import PageParams, PaginatedResponse, get_page_params
+from app.core.permissions import get_current_user
+from app.database.session import DbSession
+from app.integrations.ai.providers import (
+    ChatProvider,
+    EmbeddingProvider,
+    get_chat_provider,
+    get_embedding_provider,
+)
+from app.integrations.storage.local import StorageDep
+from app.modules.ai.schemas import Chat, ChatRequest, KnowledgeStatusResponse, ReindexResponse
+from app.modules.ai.service import AIService
+from app.modules.auth.models import User as UserModel
+from app.modules.courses.schemas import VersionSummary
+
+router = APIRouter(tags=["ai"])
+
+
+def get_ai_service(
+    db: DbSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+    storage: StorageDep,
+    embeddings: Annotated[EmbeddingProvider, Depends(get_embedding_provider)],
+    tutor: Annotated[ChatProvider, Depends(get_chat_provider)],
+) -> AIService:
+    return AIService(db, settings, storage, embeddings, tutor)
+
+
+ServiceDep = Annotated[AIService, Depends(get_ai_service)]
+CurrentUserDep = Annotated[UserModel, Depends(get_current_user)]
+PageParamsDep = Annotated[PageParams, Depends(get_page_params)]
+
+
+@router.post(
+    "/ai/chat",
+    response_model=Chat,
+    summary="Ask the AI tutor; answers come only from the caller's entitled, unlocked lessons",
+)
+async def chat(payload: ChatRequest, actor: CurrentUserDep, service: ServiceDep) -> Chat:
+    return await service.chat(actor, payload)
+
+
+@router.get(
+    "/recommendations",
+    response_model=PaginatedResponse[VersionSummary],
+    summary="Courses the caller does not own, ranked by interests (public metadata only)",
+)
+async def recommendations(
+    params: PageParamsDep, actor: CurrentUserDep, service: ServiceDep
+) -> PaginatedResponse[VersionSummary]:
+    return await service.recommendations(actor, params=params)
+
+
+@router.get(
+    "/versions/{id}/knowledge-status",
+    response_model=KnowledgeStatusResponse,
+    summary="AI index status of a version (course staff)",
+)
+async def knowledge_status(
+    id: uuid.UUID, actor: CurrentUserDep, service: ServiceDep
+) -> KnowledgeStatusResponse:
+    return await service.knowledge_status(actor, id)
+
+
+@router.post(
+    "/versions/{id}/knowledge-reindex",
+    response_model=ReindexResponse,
+    summary="Rebuild a version's AI index from its text resources and transcripts (staff)",
+)
+async def knowledge_reindex(
+    id: uuid.UUID, actor: CurrentUserDep, service: ServiceDep
+) -> ReindexResponse:
+    return await service.reindex(actor, id)

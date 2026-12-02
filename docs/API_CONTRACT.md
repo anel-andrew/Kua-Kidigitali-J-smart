@@ -333,6 +333,29 @@ These are additive to sections 3–5. `docs/openapi.json` is the exact schema; p
 - **`POST /payments/snippe/webhook`** is provider-facing only and answers `{status}`. A bad signature returns 401 `INVALID_SIGNATURE`.
 - **New error code:** `INVALID_SIGNATURE`. **New notification type:** `access_granted`.
 
+## 5d. Implementation notes (Slice 6, backend)
+
+- **`POST /ai/chat`:**
+  - Request: `{message (1–2000 chars), version_id?, conversation_id?}`. `conversation_id` is accepted but history is not stored yet.
+  - Response: `{id, answer, sources: [{version_id, unit_id, resource_id, title}], recommendations: [{version_id, title, price_tzs}]}`.
+  - Learners get answers only from versions they own and units they have unlocked. `version_id` narrows the search to one owned version; any other version returns 403.
+  - When nothing in the learner's lessons matches, `answer` is a fixed Swahili "not covered" message and `sources` is `[]`. Show recommendations then.
+  - 503 `PROVIDER_UNAVAILABLE` means the AI is down; retry later.
+  - Staff may ask within a version they teach (pass `version_id`).
+- **Knowledge index (staff):**
+  - `POST /versions/{id}/knowledge-reindex` returns `{status}`. It runs synchronously and indexes text resources and video transcripts; PDFs are not indexed yet.
+  - `GET /versions/{id}/knowledge-status` returns `{status: pending|ready|failed, ready_count, failed_count, indexed_at}`. `failed_count` counts resources that could not be indexed.
+  - Reindex after editing a version's content.
+- **`GET /recommendations`:** paged `VersionSummary` with the latest published editions the caller does not own, ranked by the caller's `interests` and tags. Public metadata only.
+- **`GET /analytics/overview?from&to`** (super admin: platform; tutor: assigned courses):
+  - Fields: `window_start`, `window_end`, `learners`, `courses`, `tutors`, `enrollments`, `active_learners`, `completions`, `completion_rate`, `pending_reviews` (draft reviews), `pending_submissions` (awaiting review), `graded_count`, `average_grade`, `trend: [{date, enrollments}]`.
+  - Without `from`/`to`, the window is the last 30 days for `active_learners` and `trend`, and the counts are all-time.
+  - Rates are null on a zero denominator. `from` after `to` returns 422.
+- **`GET /versions/{id}/analytics`** (course staff):
+  - Fields: `enrollments`, `completion_rate`, `submission_rate` (required submissions made ÷ learners × required assessments), `average_grade`, `graded_count`.
+  - Plus `assessments: [{assessment_id, title, average_grade, graded_count, pass_rate, questions: [{question_id, text, answered_count, correct_rate}]}]`. Question stats cover the current revision only.
+- **`GET /analytics/revenue?from&to`** (super admin only): `{revenue_tzs, succeeded, pending, failed, cancelled, by_version: [{version_id, title, revenue_tzs, payments}]}`.
+
 ## 6. Contract change process
 
 1. Propose the change to the other developer and agree on the exact schema.
