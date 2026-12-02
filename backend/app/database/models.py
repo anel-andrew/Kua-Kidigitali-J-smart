@@ -9,6 +9,7 @@ from app.modules.courses import models as course_models
 from app.modules.files import models as file_models
 from app.modules.grading import models as grading_models
 from app.modules.notifications import models as notification_models
+from app.modules.payments import models as payment_models
 from app.modules.progress import models as progress_models
 from app.modules.submissions import models as submission_models
 
@@ -20,6 +21,7 @@ __all__ = [
     "file_models",
     "grading_models",
     "notification_models",
+    "payment_models",
     "progress_models",
     "submission_models",
 ]

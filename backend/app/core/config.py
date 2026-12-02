@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     snippe_api_key: str = ""
     snippe_webhook_secret: str = ""
     snippe_base_url: str = "https://api.snippe.sh"
+    snippe_timeout_seconds: float = 15.0
+    # Where Snippe's hosted checkout sends the learner afterwards (https only). Arriving there
+    # never unlocks anything; access comes only from a verified webhook or reconciliation.
+    payment_redirect_url: str | None = None
+    payment_session_expires_seconds: int = 3600
+    snippe_webhook_tolerance_seconds: int = 300
     ai_provider: str = ""
     ai_api_key: str = ""
     storage_bucket: str = ""
