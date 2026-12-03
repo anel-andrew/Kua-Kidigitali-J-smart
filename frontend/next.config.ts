@@ -1,13 +1,13 @@
 import type { NextConfig } from "next";
 
-// The browser talks to /api/v1 on this origin; Next forwards it to the FastAPI backend.
-// Same-origin requests keep the HttpOnly refresh cookie and the CSRF cookie working without CORS.
-// API_ORIGIN is the backend's origin (no path), for example https://api.example.com.
-if (process.env.VERCEL && !process.env.API_ORIGIN) {
-  // Without it every API call on a deployed site would go to localhost and fail at runtime.
-  throw new Error("Set API_ORIGIN in the Vercel project's environment variables (the backend origin, https, no path).");
-}
-const apiOrigin = (process.env.API_ORIGIN ?? "http://localhost:8000").replace(/\/+$/, "");
+// The browser always calls /api/v1 on this site's own origin, so the HttpOnly refresh cookie and
+// the CSRF cookie work without CORS. What sits behind that path depends on where the app runs:
+//
+// - On Vercel, the repository's root vercel.json routes /api/* to the backend service before the
+//   request reaches Next, so no rewrite is needed here.
+// - Anywhere else (local development, or a frontend-only deployment with a separate backend),
+//   Next forwards /api/v1/* to API_ORIGIN: the backend's origin, no path, default localhost:8000.
+const apiOrigin = (process.env.API_ORIGIN ?? (process.env.VERCEL ? "" : "http://localhost:8000")).replace(/\/+$/, "");
 
 const securityHeaders = [
   // No page of this app is meant to be embedded in another site.
@@ -20,7 +20,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   async rewrites() {
-    return [{ source: "/api/v1/:path*", destination: `${apiOrigin}/api/v1/:path*` }];
+    return apiOrigin ? [{ source: "/api/v1/:path*", destination: `${apiOrigin}/api/v1/:path*` }] : [];
   },
   async headers() {
     // The API rewrite is excluded: lesson PDFs are shown in a frame and must not inherit DENY.
