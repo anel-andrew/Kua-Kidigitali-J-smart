@@ -11,7 +11,7 @@ A Swahili-language learning platform that teaches **Tanzanian entrepreneurs digi
 
 | Layer | Technology |
 |---|---|
-| Frontend | Next.js (separate developer; consumes the shared API contract) |
+| Frontend | Next.js 16, shadcn/ui and Tailwind, in [`frontend/`](frontend/); see [frontend/README.md](frontend/README.md) |
 | Backend | FastAPI (Python 3.12+), async SQLAlchemy 2.0, psycopg 3, Alembic, in [`backend/`](backend/) |
 | Database | PostgreSQL |
 | Integrations | Snippe payments · private file storage · Claude (answers) + Voyage (embeddings), each behind a backend adapter |
@@ -29,9 +29,10 @@ A Swahili-language learning platform that teaches **Tanzanian entrepreneurs digi
 │   │   ├── integrations/        # adapters: snippe/ (payments), ai/ (Claude, Voyage), storage/
 │   │   └── modules/             # one folder per domain: router.py, schemas.py, models.py, service.py
 │   ├── migrations/              # Alembic migrations 0001-0005
-│   ├── scripts/                 # export_openapi, export_postman, create_admin, reconcile_payments
+│   ├── scripts/                 # export_openapi, export_postman, create_admin, seed_demo, seed_catalogue, seed_covers, reconcile_payments
 │   ├── tests/                   # acceptance tests per slice (SQLite by default, PostgreSQL via env)
 │   └── .env.example             # every setting, with placeholders only
+├── frontend/                    # Next.js app (Swahili UI); proxies /api/v1 to the backend
 ├── docs/
 │   ├── API_CONTRACT.md          # shared frontend/backend API contract
 │   ├── openapi.json             # generated OpenAPI schema (checked by tests)
@@ -184,6 +185,9 @@ If the webhook never arrives, `python scripts/reconcile_payments.py` asks Snippe
 | `create_admin.py` | Create the first super admin |
 | `export_openapi.py` | Regenerate `docs/openapi.json` |
 | `export_postman.py` | Regenerate the Postman collection and environment |
+| `seed_demo.py` | Local only: synthetic demo data (3 courses, 5 learners, a tutor, an admin) through the API. The demo password comes from `KK_DEMO_PASSWORD` or a generated, git-ignored `scripts/.demo-password` |
+| `seed_catalogue.py` | Local only: loads real courses from the git-ignored `scripts/catalogue.local.json` (copy `catalogue.example.json`). `--publish` publishes complete ones, `--prune` deletes units not in the file |
+| `seed_covers.py` | Local only: sets each course's cover photo from `scripts/assets/covers/` (credits in its `CREDITS.md`) |
 | `reconcile_payments.py` | Settle pending payments whose webhook was missed (run on a schedule) |
 
 ## Documentation
