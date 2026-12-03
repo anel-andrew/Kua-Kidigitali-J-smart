@@ -296,6 +296,18 @@ class CourseService:
         await self.db.flush()
         return [UserDTO.model_validate(found[tutor_id]) for tutor_id in tutor_ids]
 
+    async def list_tutors(self, actor: ActorProtocol, course_id: uuid.UUID) -> list[UserDTO]:
+        """The tutors assigned to a course (super_admin, or a tutor assigned to it)."""
+        await get_course_or_404(self.db, course_id)
+        await ensure_course_staff(self.db, actor, course_id)
+        rows = await self.db.execute(
+            select(UserModel)
+            .join(CourseTutor, CourseTutor.tutor_id == UserModel.id)
+            .where(CourseTutor.course_id == course_id)
+            .order_by(UserModel.name, UserModel.id)
+        )
+        return [UserDTO.model_validate(user) for user in rows.scalars().all()]
+
     # ---------------------------------------------------------------- versions
 
     async def list_versions(
