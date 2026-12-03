@@ -1,0 +1,55 @@
+{
+  "courses": [
+    {
+      "title": "Example course",
+      "description": "One or two sentences shown in the catalogue.",
+      "structure": "modular",
+      "tags": [
+        "example"
+      ],
+      "complete": true,
+      "units": [
+        {
+          "title": "First module",
+          "lessons": [
+            {
+              "title": "First lesson",
+              "youtube_id": "VIDEO_ID_1"
+            }
+          ]
+        },
+        {
+          "title": "Second module",
+          "lessons": [
+            {
+              "title": "Second lesson",
+              "youtube_id": "VIDEO_ID_2"
+            }
+          ]
+        }
+      ],
+      "final_mcq": {
+        "title": "Final quiz",
+        "questions": [
+          {
+            "text": "Which answer is right?",
+            "options": [
+              {
+                "text": "This one",
+                "correct": true
+              },
+              {
+                "text": "Not this one",
+                "correct": false
+              }
+            ]
+          }
+        ]
+      },
+      "final_practical": {
+        "title": "Practical exercise",
+        "instructions": "What the learner should make and upload."
+      }
+    }
+  ]
+}

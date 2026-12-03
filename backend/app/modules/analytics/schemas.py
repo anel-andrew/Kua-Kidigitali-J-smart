@@ -6,6 +6,27 @@ from datetime import date
 from pydantic import BaseModel
 
 from app.core.types import UTCDateTime
+from app.modules.auth.schemas import User
+from app.modules.content.schemas import Unit
+from app.modules.progress.schemas import Enrollment
+from app.modules.submissions.schemas import Submission
+
+
+class RosterEntry(BaseModel):
+    """One learner on a version's roster (course staff view)."""
+
+    user: User
+    enrollment: Enrollment
+
+
+class LearnerDetail(BaseModel):
+    """A learner's record in one version: unit lock and completion state as that learner sees
+    it, and every attempt they made at the version's assessments, newest first."""
+
+    user: User
+    enrollment: Enrollment
+    units: list[Unit]
+    submissions: list[Submission]
 
 
 class TrendPoint(BaseModel):

@@ -38,7 +38,7 @@ Create a draft → add units and resources → publish → catalogue preview →
 - [x] Course, version, unit, resource and tool endpoints; `GET /staff/courses`; `PUT /courses/{id}/tutors`
 - [x] File upload → validation/quarantine → `ready`; `GET /files/{id}`; signed `GET /files/{id}/access`
 - [x] `POST /versions/{id}/enroll` (free), `GET /me/enrollments`, `POST /units/{id}/complete`
-- [x] Unit completion checks content only for now; required-assessment checks join in Slice 3. The `GET /versions/{id}/learners` staff views move to Slice 6 with analytics
+- [x] Unit completion checks content only for now; required-assessment checks join in Slice 3. The `GET /versions/{id}/learners` staff views were added on 2026-12-03, in the analytics module (`tests/test_roster.py`)
 - **Acceptance tests**
   - [x] standalone publishes only with exactly one unit; unique unit position per version
   - [x] unsupported resource type rejected; invalid URL rejected

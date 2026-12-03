@@ -121,6 +121,7 @@ All paths are relative to `/api/v1`. GET endpoints take query parameters. Lists 
 | `GET /courses` | search, tag, access_type | paged public VersionSummary | Public / learner catalogue |
 | `POST /courses` | Version fields | Version (creates the parent and the first draft) | Staff |
 | `GET /staff/courses` **[v4]** | page, page_size, search, status | paged VersionSummary, including drafts | Staff, scoped to assignments |
+| `GET /courses/{id}/tutors` **[new 2026-12-03, not in Blueprint v4; awaiting confirmation by both developers]** | none | User[] (the assigned tutors, by name) | Super admin / assigned tutor |
 | `PUT /courses/{id}/tutors` **[v4]** | `{tutor_ids: UUID[]}` | User[] | Super admin |
 | `GET /courses/{id}/versions` | none | paged authorized VersionSummary | Authorized |
 | `POST /courses/{id}/versions` | none | blank draft Version (parent ID + version number) | Super admin / assigned tutor |
@@ -355,6 +356,16 @@ These are additive to sections 3–5. `docs/openapi.json` is the exact schema; p
   - Fields: `enrollments`, `completion_rate`, `submission_rate` (required submissions made ÷ learners × required assessments), `average_grade`, `graded_count`.
   - Plus `assessments: [{assessment_id, title, average_grade, graded_count, pass_rate, questions: [{question_id, text, answered_count, correct_rate}]}]`. Question stats cover the current revision only.
 - **`GET /analytics/revenue?from&to`** (super admin only): `{revenue_tzs, succeeded, pending, failed, cancelled, by_version: [{version_id, title, revenue_tzs, payments}]}`.
+
+## 5e. Implementation notes (roster and tutors, 2026-12-03)
+
+- **`GET /versions/{id}/learners`** (course staff): paged `{user, enrollment}`, newest enrolment first. `enrollment` is the usual Enrollment DTO, so it carries `progress_percent` and `grade_percent`. Learners and tutors of other courses get 403; an unknown version 404.
+- **`GET /versions/{id}/learners/{learner_id}`** (course staff): `{user, enrollment, units, submissions}`.
+  - `units` are the version's units with `locked` and `completed` as that learner sees them.
+  - `submissions` are every attempt that learner made in this version, newest first, as Submission DTOs. Draft reviews are not included; use `GET /submissions/{id}` for review detail.
+  - A user who is not enrolled in this version answers 404, the same as an unknown user.
+- **`GET /courses/{id}/tutors`** is new (not in Blueprint v4): the tutors assigned to a course, readable by the super admin and by tutors assigned to it. It lets the admin screen show the current assignment before replacing it with `PUT`.
+- These lists give the IDs that `POST /notifications/targeted` needs.
 
 ## 6. Contract change process
 

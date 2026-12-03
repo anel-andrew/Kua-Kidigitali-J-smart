@@ -16,13 +16,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
+from app.core.pagination import PageParams, PaginatedResponse, paginate
 from app.core.permissions import ActorProtocol, UserRole, ensure_roles
 from app.database.base import utc_now
 from app.modules.analytics.schemas import (
     AssessmentStats,
+    LearnerDetail,
     Overview,
     QuestionStats,
     Revenue,
+    RosterEntry,
     TrendPoint,
     VersionAnalytics,
     VersionRevenue,
@@ -30,14 +33,18 @@ from app.modules.analytics.schemas import (
 from app.modules.assessments.models import Assessment, AssessmentRevision, Question
 from app.modules.assessments.repository import assessments_in_units, current_revisions
 from app.modules.auth.models import User
+from app.modules.auth.schemas import User as UserDTO
 from app.modules.content.models import Unit
+from app.modules.content.schemas import Unit as UnitDTO
 from app.modules.courses.access import ensure_course_staff, get_version_or_404
 from app.modules.courses.models import Course, CourseTutor, CourseVersion
 from app.modules.grading.models import Review, ReviewState
 from app.modules.grading.policy import as_utc, grades_for_enrollments
 from app.modules.payments.models import Payment, PaymentStatus
 from app.modules.progress.models import Enrollment, EnrollmentStatus, UnitProgress
+from app.modules.progress.service import enrollment_dtos, unit_states
 from app.modules.submissions.models import Submission, SubmissionAnswer, SubmissionStatus
+from app.modules.submissions.service import submission_dtos
 
 
 def rate(numerator: int, denominator: int) -> float | None:
@@ -385,6 +392,93 @@ class AnalyticsService:
                 )
             )
         return result
+
+    # ------------------------------------------------------------------ roster
+
+    async def list_learners(
+        self, actor: ActorProtocol, version_id: uuid.UUID, *, params: PageParams
+    ) -> PaginatedResponse[RosterEntry]:
+        """Learners enrolled in a version, newest enrolment first (course staff only)."""
+        version = await get_version_or_404(self.db, version_id)
+        await ensure_course_staff(self.db, actor, version.course_id)
+
+        base = (
+            select(Enrollment, User)
+            .join(User, User.id == Enrollment.learner_id)
+            .where(Enrollment.version_id == version_id)
+        )
+        total = int(await self.db.scalar(select(func.count()).select_from(base.subquery())) or 0)
+        rows = (
+            await self.db.execute(
+                base.order_by(Enrollment.enrolled_at.desc(), Enrollment.id)
+                .offset(params.offset)
+                .limit(params.page_size)
+            )
+        ).all()
+        enrollments = await enrollment_dtos(self.db, [row[0] for row in rows])
+        items = [
+            RosterEntry(user=UserDTO.model_validate(row[1]), enrollment=dto)
+            for row, dto in zip(rows, enrollments, strict=True)
+        ]
+        return paginate(items, total=total, params=params)
+
+    async def learner_detail(
+        self, actor: ActorProtocol, version_id: uuid.UUID, learner_id: uuid.UUID
+    ) -> LearnerDetail:
+        """One learner's progress and attempts in a version (course staff only).
+
+        A learner who is not enrolled in this version answers 404, the same as an unknown one,
+        so staff of one course cannot probe for learners of another.
+        """
+        version = await get_version_or_404(self.db, version_id)
+        await ensure_course_staff(self.db, actor, version.course_id)
+
+        row = (
+            await self.db.execute(
+                select(Enrollment, User)
+                .join(User, User.id == Enrollment.learner_id)
+                .where(Enrollment.version_id == version_id, Enrollment.learner_id == learner_id)
+            )
+        ).one_or_none()
+        if row is None:
+            raise AppError(
+                status_code=status.HTTP_404_NOT_FOUND,
+                code=ErrorCode.NOT_FOUND,
+                message="Learner not found in this version.",
+            )
+        enrollment, user = row[0], row[1]
+
+        states = await unit_states(self.db, version_id, enrollment)
+        submissions = (
+            (
+                await self.db.execute(
+                    select(Submission)
+                    .where(Submission.enrollment_id == enrollment.id)
+                    .order_by(Submission.submitted_at.desc(), Submission.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return LearnerDetail(
+            user=UserDTO.model_validate(user),
+            enrollment=(await enrollment_dtos(self.db, [enrollment]))[0],
+            units=[
+                UnitDTO(
+                    id=state.unit.id,
+                    version_id=state.unit.version_id,
+                    title=state.unit.title,
+                    position=state.unit.position,
+                    required=state.unit.required,
+                    locked=state.locked,
+                    completed=state.completed,
+                )
+                for state in states
+            ],
+            submissions=await submission_dtos(self.db, list(submissions)),
+        )
+
+    # ----------------------------------------------------------------- revenue
 
     async def revenue(
         self, actor: ActorProtocol, *, start: datetime | None, end: datetime | None

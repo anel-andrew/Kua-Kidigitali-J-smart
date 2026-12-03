@@ -86,6 +86,17 @@ async def list_staff_courses(
     )
 
 
+@router.get(
+    "/courses/{id}/tutors",
+    response_model=list[User],
+    summary="Tutors assigned to a course (super_admin or an assigned tutor)",
+)
+async def list_tutors(
+    id: uuid.UUID, actor: CurrentUserDep, service: CourseServiceDep
+) -> list[User]:
+    return await service.list_tutors(actor, id)
+
+
 @router.put(
     "/courses/{id}/tutors",
     response_model=list[User],
