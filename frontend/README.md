@@ -25,39 +25,48 @@ python scripts/seed_covers.py                    # cover photos for every course
 
 ## Deploy on Vercel
 
-The frontend deploys to Vercel as a normal Next.js project. The FastAPI backend does not run on
-Vercel: it needs PostgreSQL and a disk or object store for uploads, so host it elsewhere
-(MEMORY.md, D3) and point the frontend at it.
+The repository deploys as **one Vercel project with two services**, defined in the root
+[`vercel.json`](../vercel.json):
 
-1. Import the GitHub repository in Vercel and set **Root Directory** to `frontend`. Leave
-   "Include files outside the Root Directory" on: the types are read from `../docs/api-types.d.ts`.
-2. Add the environment variable **`API_ORIGIN`** for Production and Preview: the backend's public
-   https origin with no path, for example `https://api.example.com`. The build stops with a clear
-   error if it is missing.
-3. Deploy. `vercel.json` pins pnpm with a frozen lockfile and runs functions in Cape Town (`cpt1`),
-   the region closest to Tanzania.
+| Service | Folder | Public path |
+|---|---|---|
+| `backend` (FastAPI) | `backend/` | `/api/*` |
+| `frontend` (Next.js) | `frontend/` | everything else |
 
-On the backend, for a deployed frontend:
+The browser calls `/api/v1/...` on the site's own domain and Vercel routes it to the backend
+service, so there are no bindings: the frontend's server never calls the backend itself. Do not
+set `API_ORIGIN` on Vercel; it is only for running the frontend against a backend hosted elsewhere.
 
-- `COOKIE_SECURE=true`, and `PUBLIC_API_BASE_URL` set to the backend's public https URL (signed
-  file links point there).
-- `PAYMENT_REDIRECT_URL` set to the deployed site's payment page.
-- `CORS_ORIGINS` must list the deployed site's origin (for example `https://kuakidijitali.vercel.app`).
-  The backend checks the `Origin` of every session refresh against it, so a site that is not
-  listed signs users out on each reload. Vercel preview URLs change per deployment and will not
-  keep sessions unless you add them.
-- The login rate limit is counted per client IP. Behind the Vercel rewrite every visitor arrives
-  from Vercel's addresses, so the limit (20 a minute) is shared by all users until the backend is
-  set up to read the forwarded client address. Decide this with the hosting choice.
+1. Import the GitHub repository in Vercel. Leave **Root Directory** empty (the repository root),
+   so the root `vercel.json` is used. Services are in Beta on Vercel.
+2. Add the backend's environment variables in the project settings:
+   - `ENVIRONMENT=production`
+   - `DATABASE_URL`: the Neon connection string, written as `postgresql+psycopg://...`
+   - `SECRET_KEY`: a random string of 32 characters or more
+   - `COOKIE_SECURE=true`
+   - `CORS_ORIGINS` and `PUBLIC_API_BASE_URL`: the site's public https origin. The backend checks
+     the `Origin` of every session refresh against `CORS_ORIGINS`, so a domain that is not listed
+     signs users out on each reload (this includes Vercel preview URLs).
+   - `LOCAL_STORAGE_DIR=/tmp/kk-storage` (see the upload limit below)
+   - the Snippe and AI keys when those are ready
+3. Deploy, then check `https://<your-domain>/api/v1/health`.
 
-Known limit: uploads travel through the Vercel rewrite. Thumbnails and learner submissions are
-small enough; large lesson videos (hundreds of MB) may be cut off by the proxy, so link those from
-YouTube or Drive until uploads go straight to storage.
+Limits of running the backend on Vercel today:
+
+- **Uploaded files do not last.** The backend stores uploads on local disk, and a Vercel function
+  can only write to `/tmp`, which is emptied between invocations. Course covers, lesson files and
+  learner submissions will go missing until an object-storage adapter replaces the local one
+  (MEMORY.md, D13).
+- **Request bodies are capped at 4.5 MB**, so larger uploads are rejected. Link lesson videos from
+  YouTube or Drive.
+- **The login rate limit is kept in memory per function instance**, so it is weaker than on a
+  single server.
+- The root `/health` route is not public; use `/api/v1/health`.
 
 ## How it connects to the backend
 
-- **Same-origin proxy.** `next.config.ts` forwards `/api/v1/*` to `API_ORIGIN` (default
-  `http://localhost:8000`). The browser only ever calls its own origin, so the HttpOnly refresh
+- **Same-origin API.** Locally, `next.config.ts` forwards `/api/v1/*` to `API_ORIGIN` (default
+  `http://localhost:8000`); on Vercel the root `vercel.json` routes `/api/*` to the backend service. The browser only ever calls its own origin, so the HttpOnly refresh
   cookie and the CSRF cookie work without CORS. `API_ORIGIN` is server-side; nothing secret is
   in a `NEXT_PUBLIC_*` variable.
 - **Auth** (`src/lib/api.ts`, `src/lib/auth.tsx`): the access token is kept in memory only. On
