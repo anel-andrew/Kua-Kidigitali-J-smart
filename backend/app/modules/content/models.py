@@ -3,7 +3,16 @@ from __future__ import annotations
 import uuid
 from enum import StrEnum
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy import true as sa_true
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -21,7 +30,10 @@ class ResourceType(StrEnum):
 
 class Unit(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "units"
-    __table_args__ = (UniqueConstraint("version_id", "position"),)
+    __table_args__ = (
+        UniqueConstraint("version_id", "position"),
+        CheckConstraint("price_tzs IS NULL OR price_tzs >= 500", name="unit_price_tzs_minimum"),
+    )
 
     version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("course_versions.id", ondelete="RESTRICT"), index=True, nullable=False
@@ -31,6 +43,8 @@ class Unit(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     required: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=sa_true()
     )
+    # Optional standalone purchase price for individual-module checkout (>= 500 TZS, Snippe min).
+    price_tzs: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
 class Resource(UUIDPrimaryKeyMixin, TimestampMixin, Base):

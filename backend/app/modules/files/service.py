@@ -28,7 +28,7 @@ from app.modules.submissions.models import Submission, SubmissionFile
 # client-declared Content-Type (SECURITY.md §4).
 ALLOWED_MIME_TYPES: dict[FilePurpose, frozenset[str]] = {
     FilePurpose.THUMBNAIL: frozenset({"image/png", "image/jpeg", "image/webp"}),
-    FilePurpose.RESOURCE: frozenset({"application/pdf", "video/mp4", "video/webm"}),
+    FilePurpose.RESOURCE: frozenset({"application/pdf"}),
     FilePurpose.SUBMISSION: frozenset({"application/pdf", "image/png", "image/jpeg", "image/webp"}),
 }
 

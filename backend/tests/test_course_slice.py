@@ -220,7 +220,10 @@ async def test_new_version_is_blank_and_catalogue_shows_latest_published(
 
     catalogue = ok(await client.get(f"{API}/courses"))
     assert [item["id"] for item in catalogue["items"]] == [v1["id"]]
-    assert catalogue["items"][0]["public_outline"] == [{"position": 1, "title": "Utangulizi"}]
+    assert [
+        {"position": u["position"], "title": u["title"]}
+        for u in catalogue["items"][0]["public_outline"]
+    ] == [{"position": 1, "title": "Utangulizi"}]
     by_tag = ok(await client.get(f"{API}/courses", params={"tag": "EXCEL"}))
     assert by_tag["total"] == 1
     assert ok(await client.get(f"{API}/courses", params={"tag": "word"}))["total"] == 0
@@ -270,6 +273,9 @@ async def test_resource_type_rules(client: AsyncClient, people: dict[str, Person
         return await client.post(url, json={"title": "R", **body}, headers=tutor.headers)
 
     assert (await post({"type": "audio"})).status_code == 422
+    raw_video_type = await post({"type": "video_upload", "file_id": str(uuid.uuid4())})
+    assert raw_video_type.status_code == 422
+    assert "type" in raw_video_type.json()["error"]["field_errors"]
     not_https = await post({"type": "youtube", "url": "http://youtube.com/watch?v=abc"})
     assert not_https.status_code == 422
     wrong_host = await post({"type": "youtube", "url": "https://vimeo.com/123"})
@@ -293,7 +299,7 @@ async def test_resource_type_rules(client: AsyncClient, people: dict[str, Person
     ok(
         await client.patch(
             f"{API}/resources/{video['id']}",
-            json={"url": "https://www.youtube.com/watch?v=xyz"},
+            json={"url": "https://www.youtube-nocookie.com/embed/xyz"},
             headers=tutor.headers,
         )
     )
@@ -391,6 +397,10 @@ async def test_file_upload_validation_and_signed_access(
     disguised = await upload(client, tutor, "resource", PNG_BYTES, "notes.pdf")
     assert disguised.status_code == 422
     assert error_code(disguised) == ErrorCode.UNSUPPORTED_FILE_TYPE
+    mp4_bytes = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
+    raw_mp4 = await upload(client, tutor, "resource", mp4_bytes, "lesson.mp4")
+    assert raw_mp4.status_code == 422
+    assert error_code(raw_mp4) == ErrorCode.UNSUPPORTED_FILE_TYPE
     text_file = await upload(client, tutor, "thumbnail", b"just text, not an image", "x.png")
     assert error_code(text_file) == ErrorCode.UNSUPPORTED_FILE_TYPE
 
@@ -522,3 +532,75 @@ async def test_paid_and_unpublished_versions_cannot_be_enrolled_for_free(
 
     staff_enrol = await client.post(f"{API}/versions/{paid['id']}/enroll", headers=tutor.headers)
     assert staff_enrol.status_code == 403
+
+
+async def test_course_without_youtube_publishes_with_pdf_text_and_assessment_only_units(
+    client: AsyncClient, people: dict[str, Person]
+) -> None:
+    tutor, learner = people["tutor"], people["learner"]
+    pdf = ok(await upload(client, tutor, "resource", PDF_BYTES, "mwongozo.pdf"), 201)
+
+    version = await create_course(client, tutor, title="Uhasibu Bila Video")
+    u_text = await add_unit(client, tutor, version["id"], "Somo la Maandishi")
+    u_pdf = await add_unit(client, tutor, version["id"], "Mwongozo wa PDF")
+    u_quiz = await add_unit(client, tutor, version["id"], "Jaribio la Mwisho")
+
+    await add_text_resource(client, tutor, u_text["id"])
+    ok(
+        await client.post(
+            f"{API}/units/{u_pdf['id']}/resources",
+            json={"type": "pdf", "title": "Mwongozo", "file_id": pdf["id"]},
+            headers=tutor.headers,
+        ),
+        201,
+    )
+    quiz = ok(
+        await client.post(
+            f"{API}/units/{u_quiz['id']}/assessments",
+            json={
+                "title": "Maswali",
+                "type": "mcq",
+                "required": True,
+                "graded": True,
+                "questions": [
+                    {
+                        "text": "1 + 1 = ?",
+                        "points": 10,
+                        "options": [
+                            {"text": "2", "correct": True},
+                            {"text": "3", "correct": False},
+                        ],
+                    }
+                ],
+            },
+            headers=tutor.headers,
+        ),
+        201,
+    )
+
+    published = ok(
+        await client.post(f"{API}/versions/{version['id']}/publish", headers=tutor.headers)
+    )
+    assert published["status"] == "published"
+
+    ok(await client.post(f"{API}/versions/{version['id']}/enroll", headers=learner.headers), 201)
+    ok(await client.post(f"{API}/units/{u_text['id']}/complete", headers=learner.headers))
+    ok(await client.post(f"{API}/units/{u_pdf['id']}/complete", headers=learner.headers))
+
+    learner_quiz = ok(await client.get(f"{API}/assessments/{quiz['id']}", headers=learner.headers))
+    q = learner_quiz["questions"][0]
+    correct_opt = next(opt["id"] for opt in q["options"] if opt["text"] == "2")
+    ok(
+        await client.post(
+            f"{API}/assessments/{quiz['id']}/submissions",
+            headers={**learner.headers, "Idempotency-Key": "no-youtube-quiz-1"},
+            json={
+                "revision_id": learner_quiz["revision_id"],
+                "answers": [{"question_id": q["id"], "option_ids": [correct_opt]}],
+            },
+        ),
+        201,
+    )
+    done = ok(await client.post(f"{API}/units/{u_quiz['id']}/complete", headers=learner.headers))
+    assert done["status"] == "completed"
+    assert done["progress_percent"] == 100.0

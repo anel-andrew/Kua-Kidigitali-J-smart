@@ -58,7 +58,15 @@ class Settings(BaseSettings):
     payment_redirect_url: str | None = None
     payment_session_expires_seconds: int = 3600
     snippe_webhook_tolerance_seconds: int = 300
-    # AI tutor (MEMORY D4): Claude answers, Voyage embeddings. Empty keys = AI unavailable (503).
+    # AI tutor / KUA AI (MEMORY D4): openrouter (open-source models) or anthropic (Claude + Voyage).
+    # Empty keys = AI unavailable (503).
+    ai_provider: Literal["openrouter", "anthropic"] = "openrouter"
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_model: str = "meta-llama/llama-3.3-70b-instruct:free"
+    openrouter_embedding_model: str = "baai/bge-m3"
+    openrouter_site_url: str = "http://localhost:3000"
+    openrouter_app_name: str = "Kua Kidijitali (KUA AI)"
     anthropic_api_key: str = ""
     ai_model: str = "claude-opus-5-5"
     ai_effort: Literal["low", "medium", "high"] = "medium"
@@ -78,7 +86,7 @@ class Settings(BaseSettings):
     public_api_base_url: str = "http://localhost:8000"
     file_url_expire_seconds: int = 300
     max_thumbnail_bytes: int = 5 * 1024 * 1024
-    max_resource_bytes: int = 500 * 1024 * 1024
+    max_resource_bytes: int = 50 * 1024 * 1024
     max_submission_bytes: int = 25 * 1024 * 1024
 
     @field_validator("database_url")

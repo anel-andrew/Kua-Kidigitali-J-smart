@@ -12,6 +12,8 @@ class CreatePaymentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version_id: uuid.UUID
+    # Optional: omit to buy the Full Bundle, or pass a unit_id to buy one Individual Module.
+    unit_id: uuid.UUID | None = None
 
 
 class Payment(BaseModel):
@@ -22,6 +24,7 @@ class Payment(BaseModel):
 
     id: uuid.UUID
     version_id: uuid.UUID
+    unit_id: uuid.UUID | None = None
     learner_id: uuid.UUID
     amount_tzs: int
     currency: str

@@ -11,6 +11,7 @@ from app.core.config import get_settings
 # Import models so Base.metadata is populated for autogenerate and target_metadata checks.
 from app.database import models as _models  # noqa: F401  (registers every model)
 from app.database.base import Base
+from app.database.session import engine_kwargs_for
 
 config = context.config
 
@@ -58,10 +59,12 @@ def run_migrations_online() -> None:
     sync and async mode, and running sync avoids psycopg's async incompatibility with the
     Windows default ProactorEventLoop (migrations otherwise fail on Windows).
     """
+    url = config.get_main_option("sqlalchemy.url") or ""
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        **engine_kwargs_for(url),
     )
 
     with connectable.connect() as connection:

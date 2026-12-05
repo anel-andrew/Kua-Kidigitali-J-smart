@@ -9,7 +9,7 @@ from app.core.pagination import PageParams, PaginatedResponse, get_page_params
 from app.core.permissions import get_current_user
 from app.database.session import DbSession
 from app.modules.auth.models import User as UserModel
-from app.modules.progress.schemas import Enrollment
+from app.modules.progress.schemas import Enrollment, UnitEntitlement
 from app.modules.progress.service import ProgressService
 
 router = APIRouter(tags=["enrollment"])
@@ -54,6 +54,19 @@ async def list_my_enrollments(
     service: ProgressServiceDep,
 ) -> PaginatedResponse[Enrollment]:
     return await service.list_my_enrollments(actor, params=params)
+
+
+@router.get(
+    "/me/unit-entitlements",
+    response_model=PaginatedResponse[UnitEntitlement],
+    summary="List individually purchased modules owned by the authenticated learner",
+)
+async def list_my_unit_entitlements(
+    params: PageParamsDep,
+    actor: CurrentUserDep,
+    service: ProgressServiceDep,
+) -> PaginatedResponse[UnitEntitlement]:
+    return await service.list_my_unit_entitlements(actor, params=params)
 
 
 @router.post(

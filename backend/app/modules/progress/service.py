@@ -23,8 +23,14 @@ from app.modules.courses.access import (
 )
 from app.modules.courses.models import AccessType, CourseVersion, VersionStatus
 from app.modules.grading.policy import grades_for_enrollments, unmet_required_assessments
-from app.modules.progress.models import Enrollment, EnrollmentStatus, UnitProgress
+from app.modules.progress.models import (
+    Enrollment,
+    EnrollmentStatus,
+    UnitEntitlement,
+    UnitProgress,
+)
 from app.modules.progress.schemas import Enrollment as EnrollmentDTO
+from app.modules.progress.schemas import UnitEntitlement as UnitEntitlementDTO
 
 
 async def _find_enrollment(
@@ -83,19 +89,30 @@ async def unit_states(
     return states
 
 
+async def owned_unit_ids(
+    db: AsyncSession, learner_id: uuid.UUID, version_id: uuid.UUID | None = None
+) -> set[uuid.UUID]:
+    stmt = select(UnitEntitlement.unit_id).where(UnitEntitlement.learner_id == learner_id)
+    if version_id is not None:
+        stmt = stmt.where(UnitEntitlement.version_id == version_id)
+    return set((await db.execute(stmt)).scalars().all())
+
+
 async def ensure_unit_content_access(
     db: AsyncSession, actor: ActorProtocol | None, unit: Unit, version: CourseVersion
 ) -> None:
-    """Course staff, or an enrolled learner whose unit is unlocked (entitlement + sequence)."""
+    """Course staff, an enrolled learner with an unlocked unit, or an owner of this unit."""
     if await is_course_staff(db, actor, version.course_id):
         return
     await ensure_version_visible(db, actor, version)
     enrollment = await get_enrollment(db, version.id, actor)
     if enrollment is None:
+        if actor is not None and unit.id in await owned_unit_ids(db, actor.id, version.id):
+            return
         raise AppError(
             status_code=status.HTTP_403_FORBIDDEN,
             code=ErrorCode.FORBIDDEN,
-            message="Enrol in this course to access its content.",
+            message="Enrol in this course or purchase this module to access its content.",
         )
     states = await unit_states(db, version.id, enrollment)
     state = next((item for item in states if item.unit.id == unit.id), None)
@@ -218,6 +235,44 @@ class ProgressService:
         items = await enrollment_dtos(self.db, list(rows.scalars().all()))
         return paginate(items, total=total, params=params)
 
+    async def list_my_unit_entitlements(
+        self, actor: ActorProtocol, *, params: PageParams
+    ) -> PaginatedResponse[UnitEntitlementDTO]:
+        ensure_active_user(actor)
+        base = (
+            select(UnitEntitlement, Unit.title, CourseVersion.title)
+            .join(Unit, Unit.id == UnitEntitlement.unit_id)
+            .join(CourseVersion, CourseVersion.id == UnitEntitlement.version_id)
+            .where(UnitEntitlement.learner_id == actor.id)
+        )
+        total = int(
+            await self.db.scalar(
+                select(func.count())
+                .select_from(UnitEntitlement)
+                .where(UnitEntitlement.learner_id == actor.id)
+            )
+            or 0
+        )
+        rows = (
+            await self.db.execute(
+                base.order_by(UnitEntitlement.granted_at.desc(), UnitEntitlement.id)
+                .offset(params.offset)
+                .limit(params.page_size)
+            )
+        ).all()
+        items = [
+            UnitEntitlementDTO(
+                id=ent.id,
+                version_id=ent.version_id,
+                unit_id=ent.unit_id,
+                course_title=course_title,
+                unit_title=unit_title,
+                granted_at=ent.granted_at,
+            )
+            for ent, unit_title, course_title in rows
+        ]
+        return paginate(items, total=total, params=params)
+
     async def complete_unit(self, actor: ActorProtocol, unit_id: uuid.UUID) -> EnrollmentDTO:
         """Mark a unit complete for the learner and update enrollment completion.
 
@@ -266,5 +321,8 @@ class ProgressService:
                 enrollment.status = EnrollmentStatus.COMPLETED
                 enrollment.completed_at = utc_now()
                 await self.db.flush()
+                from app.modules.certificates.service import issue_certificate_for_enrollment
+
+                await issue_certificate_for_enrollment(self.db, enrollment)
 
         return (await enrollment_dtos(self.db, [enrollment]))[0]

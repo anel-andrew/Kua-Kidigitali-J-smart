@@ -235,19 +235,19 @@ These clarify behaviour the frontend relies on. They add no new request or respo
   - a title
   - a valid price
   - at least one unit (exactly one if `standalone`)
-  - at least one resource in every unit
+  - at least one resource or assessment in every unit
 - **Units:** `position` is unique per version. Creating a unit at a taken position returns 409. `PATCH /units/{id}` with a new `position` moves the unit and shifts the units in between. A unit with learner progress cannot be deleted (409).
 - **Resource fields by type:**
   - `pdf` needs `file_id` (a ready PDF the caller uploaded)
-  - `video_upload` needs `file_id` (a ready MP4/WebM)
-  - `youtube` needs an https `url` on youtube.com or youtu.be
-  - `drive` needs an https `url` on drive.google.com or docs.google.com
+  - `video_upload` is disabled (422); video lessons come from YouTube links (`youtube`) instead
+  - `youtube` needs an https `url` on `youtube.com`, `youtu.be`, or `youtube-nocookie.com`
+  - `drive` needs an https `url` on `drive.google.com` or `docs.google.com`
   - `text` needs `text`
-  - `transcript` is allowed only on video types
+  - `transcript` is allowed only on video link types (`youtube`, `drive`)
   - fields that do not apply to the type are rejected with 422
 - **Files (`POST /files`, multipart `file` + `purpose`):**
   - `thumbnail` (staff): PNG, JPEG or WebP, up to 5 MB
-  - `resource` (staff): PDF, MP4 or WebM, up to 500 MB
+  - `resource` (staff): PDF only, up to 50 MB (video lessons use YouTube links, not uploaded video files)
   - `submission` (learner): PDF, PNG, JPEG or WebP, up to 25 MB
   - The type is detected from the file content, not its name. Failures return 422 `UNSUPPORTED_FILE_TYPE` or `FILE_TOO_LARGE`.
   - Files are `ready` immediately for now (no async scan yet, MEMORY D10).
@@ -317,9 +317,18 @@ These are additive to sections 3–5. `docs/openapi.json` is the exact schema; p
 ## 5c. Implementation notes (Slice 4, backend)
 
 - **`POST /payments`:**
-  - Requires the `Idempotency-Key` header (1–100 chars) and a body of `{version_id}`.
+  - Requires the `Idempotency-Key` header (1–100 chars) and a body of `{version_id, unit_id?}`. Omit `unit_id` to buy the **Full Bundle**, or pass `unit_id` to buy one **Individual Module** (requires `unit.price_tzs >= 500`).
   - Returns **201** with `status: pending` and `checkout_url` (Snippe hosted checkout). Open that URL to pay.
   - Repeating the same key returns the same payment with **200**. If the first attempt hit an outage, the repeat also reopens the checkout.
+- **Individual module access & certificates:**
+  - `public_outline` on `VersionSummary` includes `{unit_id, position, title, price_tzs}` so the catalogue can render *"Lipia Kozi Nzima"* and *"Lipia Moduli Hii Pekee"* buttons.
+  - `GET /me/unit-entitlements`: paged list of individually purchased modules owned by the caller.
+  - `GET /me/certificates`: paged list of graduation certificates automatically issued at 100% course completion.
+  - `GET /certificates/{id}/download`: downloads the branded PDF certificate (`application/pdf`, owner or course staff; 404 for others).
+  - `GET /certificates/verify/{certificate_code}`: public verification returning `{valid, certificate_code, learner_name, course_title, issued_at}` (404 if unknown).
+- **Team management (`Timu ya Kua Kidijitali`):**
+  - `GET /team`: public list of active team members ordered by `position` (`{id, name, title, bio, photo_file_id, photo_url, user_id, position, active, created_at, updated_at}`).
+  - `GET /admin/team?search=&active=&page=&page_size=`, `POST /admin/team`, `PATCH /admin/team/{id}`, `DELETE /admin/team/{id}`: **super admin only** CRUD for managing team members.
 - **Amounts and fields:** the amount is always the version's current database price. The Payment DTO adds `currency` (`TZS`) and `created_at`, and `learner_id` and `confirmed_at` are always present.
 - **`POST /payments` errors:**
   - 409 `ALREADY_OWNED`: the learner already has access, so there is no new charge
@@ -335,15 +344,19 @@ These are additive to sections 3–5. `docs/openapi.json` is the exact schema; p
 
 ## 5d. Implementation notes (Slice 6, backend)
 
-- **`POST /ai/chat`:**
-  - Request: `{message (1–2000 chars), version_id?, conversation_id?}`. `conversation_id` is accepted but history is not stored yet.
-  - Response: `{id, answer, sources: [{version_id, unit_id, resource_id, title}], recommendations: [{version_id, title, price_tzs}]}`.
-  - Learners get answers only from versions they own and units they have unlocked. `version_id` narrows the search to one owned version; any other version returns 403.
-  - When nothing in the learner's lessons matches, `answer` is a fixed Swahili "not covered" message and `sources` is `[]`. Show recommendations then.
-  - 503 `PROVIDER_UNAVAILABLE` means the AI is down; retry later.
+- **`POST /ai/chat` (KUA AI):**
+  - Request: `{message (1–2000 chars), version_id?, conversation_id?}`. Passing `conversation_id` continues an existing thread owned by the caller (404 if foreign).
+  - Response: `{id, conversation_id, answer, sources: [{version_id, unit_id, resource_id, title}], recommendations: [{version_id, title, price_tzs}], suggested_actions: [{label, target_path, kind}]}`.
+  - KUA AI can answer platform/onboarding questions, search and compare free vs paid published courses (public metadata only), report the learner's own progress/grades/assessments/payments, run ungraded conversational study-practice quizzes, and answer lesson questions grounded strictly in versions the learner owns and units they have unlocked.
+  - When a lesson question has no matching material and is not a platform/progress/catalogue/quiz query, `answer` is a fixed Swahili "not covered" message and `sources` is `[]`.
+  - 503 `PROVIDER_UNAVAILABLE` means the AI provider (OpenRouter or Anthropic/Voyage) is down or unconfigured; retry later.
   - Staff may ask within a version they teach (pass `version_id`).
+- **KUA AI conversations (self-scoped):**
+  - `GET /ai/conversations?version_id=&page=&page_size=`: paged list of the caller's threads (`{id, version_id, title, created_at, updated_at}`).
+  - `GET /ai/conversations/{id}`: full message history for one thread (`404` for other users).
+  - `DELETE /ai/conversations/{id}`: deletes one thread (`204`; `404` for other users).
 - **Knowledge index (staff):**
-  - `POST /versions/{id}/knowledge-reindex` returns `{status}`. It runs synchronously and indexes text resources and video transcripts; PDFs are not indexed yet.
+  - `POST /versions/{id}/knowledge-reindex` returns `{status}`. It runs synchronously and indexes text resources, PDFs (`pypdf`), and video transcripts.
   - `GET /versions/{id}/knowledge-status` returns `{status: pending|ready|failed, ready_count, failed_count, indexed_at}`. `failed_count` counts resources that could not be indexed.
   - Reindex after editing a version's content.
 - **`GET /recommendations`:** paged `VersionSummary` with the latest published editions the caller does not own, ranked by the caller's `interests` and tags. Public metadata only.

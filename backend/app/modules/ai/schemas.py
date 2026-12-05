@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.types import NonBlankStr, UTCDateTime
-from app.modules.ai.models import KnowledgeStatus
+from app.modules.ai.models import KnowledgeStatus, MessageRole
 
 
 class ChatRequest(BaseModel):
-    """`version_id` narrows retrieval to one owned version; null searches every entitled
-    version. `conversation_id` is accepted for forward compatibility; history is not stored."""
+    """`version_id` narrows lesson retrieval to one owned version; null searches every entitled
+    version. `conversation_id` continues an existing KUA AI thread owned by the caller."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -32,14 +33,46 @@ class ChatRecommendation(BaseModel):
     price_tzs: int
 
 
+class SuggestedAction(BaseModel):
+    label: str
+    target_path: str
+    kind: Literal["enroll", "buy", "continue_unit", "view_course", "view_assessments"]
+
+
 class Chat(BaseModel):
-    """Shared API `Chat` DTO. `sources` lists the lessons the answer is grounded in; it is
-    empty when the learner's lessons do not cover the question."""
+    """Shared API `Chat` DTO returned by KUA AI (`POST /ai/chat`)."""
 
     id: uuid.UUID
+    conversation_id: uuid.UUID
     answer: str
     sources: list[ChatSource]
     recommendations: list[ChatRecommendation]
+    suggested_actions: list[SuggestedAction] = Field(default_factory=list)
+
+
+class ConversationSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    version_id: uuid.UUID | None
+    title: str
+    created_at: UTCDateTime
+    updated_at: UTCDateTime
+
+
+class ConversationMessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    role: MessageRole
+    content: str
+    sources: list[ChatSource] = Field(default_factory=list)
+    recommendations: list[ChatRecommendation] = Field(default_factory=list)
+    created_at: UTCDateTime
+
+
+class ConversationDetail(ConversationSummary):
+    messages: list[ConversationMessageOut] = Field(default_factory=list)
 
 
 class KnowledgeStatusResponse(BaseModel):

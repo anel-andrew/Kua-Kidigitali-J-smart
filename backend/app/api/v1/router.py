@@ -7,6 +7,7 @@ from app.modules.ai.router import router as ai_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.assessments.router import router as assessments_router
 from app.modules.auth.router import auth_router, me_router, users_router
+from app.modules.certificates.router import router as certificates_router
 from app.modules.content.router import router as content_router
 from app.modules.courses.router import router as courses_router
 from app.modules.files.router import router as files_router
@@ -15,6 +16,7 @@ from app.modules.notifications.router import router as notifications_router
 from app.modules.payments.router import router as payments_router
 from app.modules.progress.router import router as progress_router
 from app.modules.submissions.router import router as submissions_router
+from app.modules.team.router import router as team_router
 
 
 class HealthResponse(BaseModel):
@@ -48,3 +50,5 @@ api_v1_router.include_router(notifications_router)
 api_v1_router.include_router(payments_router)
 api_v1_router.include_router(ai_router)
 api_v1_router.include_router(analytics_router)
+api_v1_router.include_router(certificates_router)
+api_v1_router.include_router(team_router)

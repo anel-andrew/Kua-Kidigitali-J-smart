@@ -26,6 +26,8 @@ def engine_kwargs_for(database_url: str) -> dict[str, Any]:
     contract requires UTC timestamps) and any server-side date bucketing uses UTC days.
     """
     if database_url.startswith("postgresql+psycopg"):
+        if "-pooler." in database_url:
+            return {"connect_args": {"prepare_threshold": None}}
         return {"connect_args": {"options": "-c timezone=UTC"}}
     return {}
 
@@ -51,10 +53,15 @@ def get_engine() -> AsyncEngine:
     global _engine
     if _engine is None:
         settings = get_settings()
+        pool_kwargs: dict[str, Any] = {}
+        if settings.database_url.startswith("postgresql+psycopg"):
+            # Recycle idle SSL connections before Neon's proxy / NAT closes them.
+            pool_kwargs["pool_recycle"] = 300
         _engine = create_async_engine(
             settings.database_url,
             echo=settings.db_echo,
             pool_pre_ping=True,
+            **pool_kwargs,
             **engine_kwargs_for(settings.database_url),
         )
     return _engine

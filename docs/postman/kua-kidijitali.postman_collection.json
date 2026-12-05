@@ -938,7 +938,7 @@
             "description": "Edit or move a unit (course staff)",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"position\": 1.0,\n  \"required\": false,\n  \"title\": \"Mfano\"\n}",
+              "raw": "{\n  \"position\": 1.0,\n  \"price_tzs\": 500.0,\n  \"required\": false,\n  \"title\": \"Mfano\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1260,6 +1260,38 @@
               ]
             },
             "description": "List the authenticated learner's enrollments"
+          }
+        },
+        {
+          "name": "List individually purchased modules owned by the authenticated learner",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/unit-entitlements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "unit-entitlements"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List individually purchased modules owned by the authenticated learner"
           }
         },
         {
@@ -2065,7 +2097,7 @@
       "name": "13 ai",
       "item": [
         {
-          "name": "Ask the AI tutor; answers come only from the caller's entitled, unlocked lessons",
+          "name": "Ask KUA AI: platform guide, courses, progress, practice quizzes, and unlocked lessons",
           "request": {
             "method": "POST",
             "header": [
@@ -2084,7 +2116,7 @@
                 "chat"
               ]
             },
-            "description": "Ask the AI tutor; answers come only from the caller's entitled, unlocked lessons",
+            "description": "Ask KUA AI: platform guide, courses, progress, practice quizzes, and unlocked lessons",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"message\": \"Fomula ya SUM inafanya nini?\",\n  \"version_id\": null\n}",
@@ -2094,6 +2126,82 @@
                 }
               }
             }
+          }
+        },
+        {
+          "name": "List the caller's KUA AI conversations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ai/conversations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "conversations"
+              ],
+              "query": [
+                {
+                  "key": "version_id",
+                  "value": "{{versionId}}",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List the caller's KUA AI conversations"
+          }
+        },
+        {
+          "name": "Delete one KUA AI conversation (owner only)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ai/conversations/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "conversations",
+                "{{id}}"
+              ]
+            },
+            "description": "Delete one KUA AI conversation (owner only)"
+          }
+        },
+        {
+          "name": "Get one KUA AI conversation with message history (owner only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ai/conversations/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "conversations",
+                "{{id}}"
+              ]
+            },
+            "description": "Get one KUA AI conversation with message history (owner only)"
           }
         },
         {
@@ -2128,7 +2236,7 @@
           }
         },
         {
-          "name": "Rebuild a version's AI index from its text resources and transcripts (staff)",
+          "name": "Rebuild a version's AI index from text, PDFs, and video transcripts (staff)",
           "request": {
             "method": "POST",
             "header": [],
@@ -2143,7 +2251,7 @@
                 "knowledge-reindex"
               ]
             },
-            "description": "Rebuild a version's AI index from its text resources and transcripts (staff)"
+            "description": "Rebuild a version's AI index from text, PDFs, and video transcripts (staff)"
           }
         },
         {
@@ -2251,6 +2359,231 @@
               ]
             },
             "description": "Per-version learning analytics (course staff)"
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 certificates",
+      "item": [
+        {
+          "name": "Verify a Kua Kidijitali certificate code (public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/certificates/verify/{certificate_code}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "certificates",
+                "verify",
+                "{certificate_code}"
+              ]
+            },
+            "description": "Verify a Kua Kidijitali certificate code (public)"
+          }
+        },
+        {
+          "name": "Download earned PDF certificate (owner or course staff)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/certificates/{{id}}/download",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "certificates",
+                "{{id}}",
+                "download"
+              ]
+            },
+            "description": "Download earned PDF certificate (owner or course staff)"
+          }
+        },
+        {
+          "name": "List graduation certificates earned by the authenticated learner",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/certificates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "certificates"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List graduation certificates earned by the authenticated learner"
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 team",
+      "item": [
+        {
+          "name": "List all team members including inactive (super admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/team",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "team"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "Mfano",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "active",
+                  "value": "False",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List all team members including inactive (super admin)"
+          }
+        },
+        {
+          "name": "Add a member to Timu ya Kua Kidijitali (super admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/team",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "team"
+              ]
+            },
+            "description": "Add a member to Timu ya Kua Kidijitali (super admin)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mfano\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Remove a team member (super admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/team/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "team",
+                "{{id}}"
+              ]
+            },
+            "description": "Remove a team member (super admin)"
+          }
+        },
+        {
+          "name": "Update a team member (super admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/team/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "team",
+                "{{id}}"
+              ]
+            },
+            "description": "Update a team member (super admin)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": false,\n  \"bio\": \"Mfano\",\n  \"name\": \"Mfano\",\n  \"photo_file_id\": \"{{photoFileId}}\",\n  \"position\": 1.0,\n  \"title\": \"Mfano\",\n  \"user_id\": \"{{userId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List active members of Timu ya Kua Kidijitali (public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/team",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "team"
+              ]
+            },
+            "description": "List active members of Timu ya Kua Kidijitali (public)"
           }
         }
       ]

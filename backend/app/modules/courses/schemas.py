@@ -112,8 +112,10 @@ class Version(BaseModel):
 
 
 class OutlineItem(BaseModel):
+    unit_id: uuid.UUID
     position: int
     title: str
+    price_tzs: int | None = None
 
 
 class VersionSummary(Version):

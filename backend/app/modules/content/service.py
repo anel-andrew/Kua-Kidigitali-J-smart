@@ -37,13 +37,28 @@ from app.modules.courses.models import CourseVersion, VersionStructure
 from app.modules.files.models import FilePurpose
 from app.modules.files.service import FileService
 from app.modules.progress.models import UnitProgress
-from app.modules.progress.service import UnitState, ensure_unit_content_access, unit_states
+from app.modules.progress.service import (
+    UnitState,
+    ensure_unit_content_access,
+    load_units,
+    owned_unit_ids,
+    unit_states,
+)
 
-_YOUTUBE_HOSTS = frozenset({"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"})
+_YOUTUBE_HOSTS = frozenset(
+    {
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com",
+        "youtu.be",
+        "youtube-nocookie.com",
+        "www.youtube-nocookie.com",
+    }
+)
 _DRIVE_HOSTS = frozenset({"drive.google.com", "docs.google.com"})
-_FILE_TYPES = frozenset({ResourceType.PDF, ResourceType.VIDEO_UPLOAD})
+_FILE_TYPES = frozenset({ResourceType.PDF})
 _LINK_HOSTS = {ResourceType.YOUTUBE: _YOUTUBE_HOSTS, ResourceType.DRIVE: _DRIVE_HOSTS}
-_TRANSCRIPT_TYPES = frozenset({ResourceType.VIDEO_UPLOAD, ResourceType.YOUTUBE, ResourceType.DRIVE})
+_TRANSCRIPT_TYPES = frozenset({ResourceType.YOUTUBE, ResourceType.DRIVE})
 
 
 def https_url_error(url: str, allowed_hosts: frozenset[str] | None = None) -> str | None:
@@ -78,7 +93,7 @@ def _not_found(message: str) -> AppError:
     )
 
 
-def _unit_dto(state: UnitState) -> UnitDTO:
+def _unit_dto(state: UnitState, *, owned: bool = False) -> UnitDTO:
     unit = state.unit
     return UnitDTO(
         id=unit.id,
@@ -86,6 +101,8 @@ def _unit_dto(state: UnitState) -> UnitDTO:
         title=unit.title,
         position=unit.position,
         required=unit.required,
+        price_tzs=unit.price_tzs,
+        owned=owned,
         locked=state.locked,
         completed=state.completed,
     )
@@ -121,13 +138,26 @@ class ContentService:
             return [_unit_dto(state) for state in await unit_states(self.db, version.id, None)]
         await ensure_version_visible(self.db, actor, version)
         enrollment = await get_enrollment(self.db, version.id, actor)
-        if enrollment is None:
+        if enrollment is not None:
+            return [
+                _unit_dto(state, owned=True)
+                for state in await unit_states(self.db, version.id, enrollment)
+            ]
+        owned_ids = await owned_unit_ids(self.db, actor.id, version.id)
+        if not owned_ids:
             raise AppError(
                 status_code=status.HTTP_403_FORBIDDEN,
                 code=ErrorCode.FORBIDDEN,
                 message="Enrol in this course to see its units.",
             )
-        return [_unit_dto(state) for state in await unit_states(self.db, version.id, enrollment)]
+        units = await load_units(self.db, version.id)
+        return [
+            _unit_dto(
+                UnitState(unit=unit, locked=unit.id not in owned_ids, completed=False),
+                owned=unit.id in owned_ids,
+            )
+            for unit in units
+        ]
 
     async def create_unit(
         self, actor: ActorProtocol, version_id: uuid.UUID, data: CreateUnitRequest
@@ -157,7 +187,11 @@ class ContentService:
             )
 
         unit = Unit(
-            version_id=version.id, title=data.title, position=position, required=data.required
+            version_id=version.id,
+            title=data.title,
+            position=position,
+            required=data.required,
+            price_tzs=data.price_tzs,
         )
         self.db.add(unit)
         await self.db.flush()
@@ -177,6 +211,8 @@ class ContentService:
             unit.title = data.title
         if data.required is not None:
             unit.required = data.required
+        if "price_tzs" in fields:
+            unit.price_tzs = data.price_tzs
         if data.position is not None and data.position != unit.position:
             await self._move_unit(unit, data.position)
         await self.db.flush()
@@ -264,6 +300,16 @@ class ContentService:
         text = text if text is not None and text.strip() else None
         transcript = transcript if transcript is not None and transcript.strip() else None
 
+        if resource_type == ResourceType.VIDEO_UPLOAD:
+            raise _validation_error(
+                {
+                    "type": (
+                        "Direct video file uploads are disabled; use a YouTube link "
+                        "(type='youtube') instead."
+                    )
+                }
+            )
+
         if resource_type in _FILE_TYPES:
             if file_id is None:
                 errors["file_id"] = "An uploaded file is required for this resource type."
@@ -271,10 +317,7 @@ class ContentService:
                 file = await self.files.get_attachable(
                     actor, file_id, purpose=FilePurpose.RESOURCE, field="file_id"
                 )
-                wanted_video = resource_type == ResourceType.VIDEO_UPLOAD
-                if wanted_video and not file.mime_type.startswith("video/"):
-                    errors["file_id"] = "video_upload resources need a video file."
-                if not wanted_video and file.mime_type != "application/pdf":
+                if file.mime_type != "application/pdf":
                     errors["file_id"] = "pdf resources need a PDF file."
         elif file_id is not None:
             errors["file_id"] = "Not used for this resource type."

@@ -37,6 +37,7 @@ from app.integrations.snippe.client import (
     WebhookVerificationError,
     verify_webhook,
 )
+from app.modules.content.models import Unit
 from app.modules.courses.access import ensure_version_visible, get_enrollment, get_version_or_404
 from app.modules.courses.models import AccessType, CourseVersion, VersionStatus
 from app.modules.grading.policy import as_utc
@@ -44,7 +45,7 @@ from app.modules.notifications.models import NotificationType
 from app.modules.notifications.service import enqueue_notice
 from app.modules.payments.models import Payment, PaymentEvent, PaymentStatus
 from app.modules.payments.schemas import Payment as PaymentDTO
-from app.modules.progress.models import Enrollment
+from app.modules.progress.models import Enrollment, UnitEntitlement
 
 logger = logging.getLogger(__name__)
 
@@ -124,29 +125,54 @@ class PaymentService:
         await self.db.flush()
 
     async def _grant(self, payment: Payment, provider_payment_reference: str | None) -> None:
-        """Mark success and grant permanent access to the version, atomically."""
+        """Mark success and grant permanent access to the full version or individual module."""
         payment.status = PaymentStatus.SUCCEEDED
         payment.failure_reason = None
         payment.confirmed_at = utc_now()
         if provider_payment_reference:
             payment.provider_payment_reference = provider_payment_reference
-        existing = (
-            await self.db.execute(
-                select(Enrollment).where(
-                    Enrollment.version_id == payment.version_id,
-                    Enrollment.learner_id == payment.learner_id,
-                )
-            )
-        ).scalar_one_or_none()
-        if existing is None:
-            self.db.add(Enrollment(version_id=payment.version_id, learner_id=payment.learner_id))
         version = await self.db.get(CourseVersion, payment.version_id)
+        if payment.unit_id is None:
+            existing = (
+                await self.db.execute(
+                    select(Enrollment).where(
+                        Enrollment.version_id == payment.version_id,
+                        Enrollment.learner_id == payment.learner_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing is None:
+                self.db.add(
+                    Enrollment(version_id=payment.version_id, learner_id=payment.learner_id)
+                )
+            item_label = version.title if version else "kozi"
+        else:
+            existing_unit = (
+                await self.db.execute(
+                    select(UnitEntitlement).where(
+                        UnitEntitlement.learner_id == payment.learner_id,
+                        UnitEntitlement.unit_id == payment.unit_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing_unit is None:
+                self.db.add(
+                    UnitEntitlement(
+                        learner_id=payment.learner_id,
+                        version_id=payment.version_id,
+                        unit_id=payment.unit_id,
+                        payment_id=payment.id,
+                    )
+                )
+            unit = await self.db.get(Unit, payment.unit_id)
+            item_label = unit.title if unit else (version.title if version else "moduli")
+
         await enqueue_notice(
             self.db,
             user_id=payment.learner_id,
             type=NotificationType.ACCESS_GRANTED,
             title="Malipo yamethibitishwa",
-            message=f'Sasa unaweza kusoma "{version.title if version else "kozi"}".',
+            message=f'Sasa unaweza kusoma "{item_label}".',
             target_path=f"/versions/{payment.version_id}",
             dedupe_key=f"payment:{payment.id}:access",
         )
@@ -155,19 +181,23 @@ class PaymentService:
     # -------------------------------------------------------------- learner API
 
     async def create(
-        self, actor: ActorProtocol, version_id: uuid.UUID, idempotency_key: str
+        self,
+        actor: ActorProtocol,
+        version_id: uuid.UUID,
+        idempotency_key: str,
+        *,
+        unit_id: uuid.UUID | None = None,
     ) -> tuple[PaymentDTO, bool]:
-        """Start a purchase. Returns (payment, created); the same Idempotency-Key returns the
-        original payment (retrying the checkout if Snippe was down the first time)."""
+        """Start a purchase (full bundle or individual module). Returns (payment, created)."""
         ensure_roles(actor, (UserRole.LEARNER,))
         learner_id = actor.id
         existing = await self._by_key(learner_id, idempotency_key)
         if existing is not None:
-            if existing.version_id != version_id:
+            if existing.version_id != version_id or existing.unit_id != unit_id:
                 raise AppError(
                     status_code=status.HTTP_409_CONFLICT,
                     code=ErrorCode.CONFLICT,
-                    message="This Idempotency-Key was used for another course version.",
+                    message="This Idempotency-Key was used for another course or module.",
                 )
             if existing.status == PaymentStatus.PENDING and existing.provider_reference is None:
                 await self._open_checkout(existing, actor)
@@ -181,12 +211,6 @@ class PaymentService:
                 code=ErrorCode.ALREADY_OWNED,
                 message="You already have access to this version.",
             )
-        if version.access_type != AccessType.PAID:
-            raise AppError(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                code=ErrorCode.INVALID_OPERATION,
-                message="This version is free; enrol instead.",
-            )
         if version.status != VersionStatus.PUBLISHED:
             raise AppError(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -194,12 +218,51 @@ class PaymentService:
                 message="This version is not open for purchase.",
             )
 
+        if unit_id is None:
+            if version.access_type != AccessType.PAID:
+                raise AppError(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    code=ErrorCode.INVALID_OPERATION,
+                    message="This version is free; enrol instead.",
+                )
+            amount_tzs = version.price_tzs
+        else:
+            unit = await self.db.get(Unit, unit_id)
+            if unit is None or unit.version_id != version.id:
+                raise AppError(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    code=ErrorCode.NOT_FOUND,
+                    message="Module not found in this course version.",
+                )
+            if unit.price_tzs is None or unit.price_tzs < 500:
+                raise AppError(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    code=ErrorCode.INVALID_OPERATION,
+                    message="This module is not sold separately; purchase the full course instead.",
+                )
+            already_unit = (
+                await self.db.execute(
+                    select(UnitEntitlement).where(
+                        UnitEntitlement.learner_id == learner_id,
+                        UnitEntitlement.unit_id == unit.id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if already_unit is not None:
+                raise AppError(
+                    status_code=status.HTTP_409_CONFLICT,
+                    code=ErrorCode.ALREADY_OWNED,
+                    message="You already own this module.",
+                )
+            amount_tzs = unit.price_tzs
+
         payment_id = uuid.uuid4()
         payment = Payment(
             id=payment_id,
             learner_id=learner_id,
             version_id=version.id,
-            amount_tzs=version.price_tzs,
+            unit_id=unit_id,
+            amount_tzs=amount_tzs,
             currency="TZS",
             status=PaymentStatus.PENDING,
             idempotency_key=idempotency_key,

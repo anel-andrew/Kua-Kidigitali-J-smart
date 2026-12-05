@@ -1,9 +1,13 @@
-"""BE-10 AI tutor and BE-12 recommendations.
+"""BE-10 / BE-13 KUA AI assistant & tutor and BE-12 recommendations.
 
-Security (CLAUDE.md rule 6): the set of versions and unlocked units a learner may read is
-computed on the server and applied in SQL *before* any text reaches a provider. The question
-itself never widens that set, so prompt injection cannot reach other content. Locked or
-unowned courses are recommended from public catalogue metadata only.
+Security (CLAUDE.md rule 6, SECURITY.md §6):
+- The set of versions and unlocked units a learner may read is computed on the server and applied
+  in SQL *before* any text reaches a provider.
+- Public catalogue metadata (free/paid, prices, outlines) is used for platform guidance and
+  recommendations, never draft/archived unowned courses or protected lesson bodies.
+- Practice quizzes are strictly conversational and ungraded (CLAUDE.md rule 8); KUA AI never
+  mutates official assessments, submissions, grades, or enrollments or reads `Option.correct`.
+- Conversations are strictly isolated to `user_id == actor.id` (404 on foreign IDs).
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from fastapi import status
 from sqlalchemy import and_, delete, func, or_, select
@@ -26,25 +31,39 @@ from app.database.base import utc_now
 from app.integrations.ai.providers import (
     AIUnavailableError,
     ChatProvider,
+    ChatTurn,
     EmbeddingProvider,
     Passage,
 )
 from app.integrations.storage.local import ObjectStorage
-from app.modules.ai.models import KnowledgeChunk, KnowledgeIndex, KnowledgeStatus
+from app.modules.ai.models import (
+    Conversation,
+    ConversationMessage,
+    KnowledgeChunk,
+    KnowledgeIndex,
+    KnowledgeStatus,
+    MessageRole,
+)
 from app.modules.ai.schemas import (
     Chat,
     ChatRecommendation,
     ChatRequest,
     ChatSource,
+    ConversationDetail,
+    ConversationMessageOut,
+    ConversationSummary,
     KnowledgeStatusResponse,
     ReindexResponse,
+    SuggestedAction,
 )
+from app.modules.ai.tools import TOOL_DEFINITIONS, KuaAIToolkit, extract_pdf_text
 from app.modules.content.models import Resource, ResourceType, Unit
 from app.modules.courses.access import ensure_course_staff, get_version_or_404
-from app.modules.courses.models import CourseVersion, VersionStatus
+from app.modules.courses.models import AccessType, CourseVersion, VersionStatus
 from app.modules.courses.schemas import VersionSummary
 from app.modules.courses.service import CourseService
-from app.modules.progress.models import Enrollment
+from app.modules.files.models import FileStatus, StoredFile
+from app.modules.progress.models import Enrollment, UnitEntitlement
 from app.modules.progress.service import unit_states
 
 NO_MATERIAL = (
@@ -54,6 +73,80 @@ NO_MATERIAL = (
 REFUSED = "Samahani, siwezi kujibu swali hili."
 _CHUNK_CHARS = 1200
 _WORD = re.compile(r"\w+", re.UNICODE)
+
+# Keywords indicating platform guidance, catalogue/pricing, progress tracking, access/payments,
+# or interactive study-practice quiz intents (Swahili + English).
+_ASSISTANT_INTENT_TOKENS = frozenset(
+    {
+        "kua",
+        "kidijitali",
+        "jukwaa",
+        "platform",
+        "kozi",
+        "course",
+        "courses",
+        "bure",
+        "free",
+        "kulipia",
+        "lipia",
+        "paid",
+        "bei",
+        "price",
+        "tzs",
+        "malipo",
+        "payment",
+        "payments",
+        "snippe",
+        "mpesa",
+        "airtel",
+        "jiunge",
+        "enroll",
+        "enrol",
+        "access",
+        "ufikiaji",
+        "pendekeza",
+        "mapendekezo",
+        "recommend",
+        "recommendation",
+        "recommendations",
+        "maendeleo",
+        "progress",
+        "alama",
+        "grade",
+        "grades",
+        "mtihani",
+        "mitihani",
+        "jaribio",
+        "majaribio",
+        "quiz",
+        "assessment",
+        "assessments",
+        "kazi",
+        "deadline",
+        "imefungwa",
+        "locked",
+        "unlock",
+        "nipime",
+        "mazoezi",
+        "practice",
+        "maswali",
+        "uelewa",
+        "msaada",
+        "help",
+        "habari",
+        "mambo",
+        "shikamoo",
+        "hello",
+        "hi",
+        "naanzaje",
+        "kuanza",
+    }
+)
+
+
+def is_assistant_intent(message: str) -> bool:
+    tokens = {w.lower() for w in _WORD.findall(message)}
+    return bool(tokens & _ASSISTANT_INTENT_TOKENS)
 
 
 def chunk_text(text: str, size: int = _CHUNK_CHARS) -> list[str]:
@@ -109,6 +202,7 @@ class AIService:
     ) -> None:
         self.db = db
         self.settings = settings
+        self.storage = storage
         self.courses = CourseService(db, settings, storage)
         self.embeddings = embeddings
         self.tutor = tutor
@@ -125,12 +219,18 @@ class AIService:
         pieces: list[_Piece] = []
         skipped = 0
         for unit, resource in rows.all():
+            body: str | None = None
             if resource.type == ResourceType.TEXT and resource.text:
                 body = resource.text
+            elif resource.type == ResourceType.PDF and resource.file_id is not None:
+                stored = await self.db.get(StoredFile, resource.file_id)
+                if stored is not None and stored.status == FileStatus.READY:
+                    body = extract_pdf_text(self.storage.local_path(stored.object_key))
             elif resource.transcript:
                 body = resource.transcript
-            else:
-                skipped += 1  # PDFs and videos without transcripts are not indexed yet
+
+            if not body:
+                skipped += 1
                 continue
             title = f"{unit.title}: {resource.title}"
             for part in chunk_text(body):
@@ -196,6 +296,147 @@ class AIService:
             indexed_at=index.indexed_at,
         )
 
+    # ------------------------------------------------------- conversations
+
+    async def _get_or_create_conversation(
+        self,
+        actor: ActorProtocol,
+        *,
+        conversation_id: uuid.UUID | None,
+        version_id: uuid.UUID | None,
+        first_message: str,
+    ) -> tuple[Conversation, list[ChatTurn]]:
+        if conversation_id is not None:
+            conv = await self.db.get(Conversation, conversation_id)
+            if conv is None or conv.user_id != actor.id:
+                raise AppError(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    code=ErrorCode.NOT_FOUND,
+                    message="Conversation not found.",
+                )
+            rows = (
+                (
+                    await self.db.execute(
+                        select(ConversationMessage)
+                        .where(ConversationMessage.conversation_id == conv.id)
+                        .order_by(
+                            ConversationMessage.created_at.asc(), ConversationMessage.id.asc()
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            history = [
+                ChatTurn(role=msg.role.value, content=msg.content)  # type: ignore[arg-type]
+                for msg in rows[-10:]
+            ]
+            return conv, history
+
+        title = " ".join(first_message.split())[:120] or "Mazungumzo na KUA AI"
+        conv = Conversation(user_id=actor.id, version_id=version_id, title=title)
+        self.db.add(conv)
+        await self.db.flush()
+        return conv, []
+
+    async def _persist_turn(
+        self,
+        conversation: Conversation,
+        *,
+        user_message: str,
+        answer: str,
+        sources: list[ChatSource],
+        recommendations: list[ChatRecommendation],
+    ) -> uuid.UUID:
+        self.db.add(
+            ConversationMessage(
+                conversation_id=conversation.id,
+                role=MessageRole.USER,
+                content=user_message,
+                sources=[],
+                recommendations=[],
+            )
+        )
+        assistant_msg = ConversationMessage(
+            conversation_id=conversation.id,
+            role=MessageRole.ASSISTANT,
+            content=answer,
+            sources=[s.model_dump(mode="json") for s in sources],
+            recommendations=[r.model_dump(mode="json") for r in recommendations],
+        )
+        self.db.add(assistant_msg)
+        conversation.updated_at = utc_now()
+        await self.db.flush()
+        return assistant_msg.id
+
+    async def list_conversations(
+        self,
+        actor: ActorProtocol,
+        *,
+        params: PageParams,
+        version_id: uuid.UUID | None = None,
+    ) -> PaginatedResponse[ConversationSummary]:
+        ensure_active_user(actor)
+        base = select(Conversation).where(Conversation.user_id == actor.id)
+        if version_id is not None:
+            base = base.where(Conversation.version_id == version_id)
+        total = int(await self.db.scalar(select(func.count()).select_from(base.subquery())) or 0)
+        rows = (
+            (
+                await self.db.execute(
+                    base.order_by(Conversation.updated_at.desc(), Conversation.id)
+                    .offset(params.offset)
+                    .limit(params.page_size)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return paginate(
+            [ConversationSummary.model_validate(row) for row in rows],
+            total=total,
+            params=params,
+        )
+
+    async def get_conversation(
+        self, actor: ActorProtocol, conversation_id: uuid.UUID
+    ) -> ConversationDetail:
+        ensure_active_user(actor)
+        conv = await self.db.get(Conversation, conversation_id)
+        if conv is None or conv.user_id != actor.id:
+            raise AppError(
+                status_code=status.HTTP_404_NOT_FOUND,
+                code=ErrorCode.NOT_FOUND,
+                message="Conversation not found.",
+            )
+        msgs = (
+            (
+                await self.db.execute(
+                    select(ConversationMessage)
+                    .where(ConversationMessage.conversation_id == conv.id)
+                    .order_by(ConversationMessage.created_at.asc(), ConversationMessage.id.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return ConversationDetail(
+            **ConversationSummary.model_validate(conv).model_dump(),
+            messages=[ConversationMessageOut.model_validate(m) for m in msgs],
+        )
+
+    async def delete_conversation(self, actor: ActorProtocol, conversation_id: uuid.UUID) -> None:
+        ensure_active_user(actor)
+        conv = await self.db.get(Conversation, conversation_id)
+        if conv is None or conv.user_id != actor.id:
+            raise AppError(
+                status_code=status.HTTP_404_NOT_FOUND,
+                code=ErrorCode.NOT_FOUND,
+                message="Conversation not found.",
+            )
+        await self.db.delete(conv)
+        await self.db.flush()
+
     # ------------------------------------------------------------- retrieval
 
     async def _scope(
@@ -207,7 +448,11 @@ class AIService:
             if version_id is not None:
                 stmt = stmt.where(Enrollment.version_id == version_id)
             enrollments = list((await self.db.execute(stmt)).scalars().all())
-            if version_id is not None and not enrollments:
+            ent_stmt = select(UnitEntitlement).where(UnitEntitlement.learner_id == actor.id)
+            if version_id is not None:
+                ent_stmt = ent_stmt.where(UnitEntitlement.version_id == version_id)
+            unit_ents = list((await self.db.execute(ent_stmt)).scalars().all())
+            if version_id is not None and not enrollments and not unit_ents:
                 raise AppError(
                     status_code=status.HTTP_403_FORBIDDEN,
                     code=ErrorCode.FORBIDDEN,
@@ -217,6 +462,8 @@ class AIService:
             for enrollment in enrollments:
                 states = await unit_states(self.db, enrollment.version_id, enrollment)
                 scope[enrollment.version_id] = {s.unit.id for s in states if not s.locked}
+            for ent in unit_ents:
+                scope.setdefault(ent.version_id, set()).add(ent.unit_id)
             return scope
         if version_id is None:
             return {}  # staff ask within one of their courses
@@ -240,39 +487,134 @@ class AIService:
         rows = await self.db.execute(select(KnowledgeChunk).where(or_(*clauses)))
         return list(rows.scalars().all())
 
+    async def _rank_chunks(
+        self, query: str, candidates: Sequence[KnowledgeChunk]
+    ) -> list[KnowledgeChunk]:
+        if not candidates:
+            return []
+        [query_vector] = await self.embeddings.embed([query], input_type="query")
+        ranked = sorted(
+            ((cosine(query_vector, chunk.embedding), chunk) for chunk in candidates),
+            key=lambda item: item[0],
+            reverse=True,
+        )
+        return [
+            chunk
+            for score, chunk in ranked[: self.settings.ai_top_k]
+            if score >= self.settings.ai_min_similarity
+        ]
+
+    @staticmethod
+    def _suggested_actions_for(rec_versions: Sequence[CourseVersion]) -> list[SuggestedAction]:
+        actions: list[SuggestedAction] = []
+        for item in rec_versions[:3]:
+            if item.access_type == AccessType.FREE:
+                actions.append(
+                    SuggestedAction(
+                        label=f"Jiunge Bure: {item.title or 'Kozi'}",
+                        target_path=f"/versions/{item.id}",
+                        kind="enroll",
+                    )
+                )
+            else:
+                actions.append(
+                    SuggestedAction(
+                        label=f"Angalia / Lipia ({item.price_tzs} TZS): {item.title or 'Kozi'}",
+                        target_path=f"/versions/{item.id}",
+                        kind="buy",
+                    )
+                )
+        return actions
+
     async def chat(self, actor: ActorProtocol, data: ChatRequest) -> Chat:
         ensure_active_user(actor)
         scope = await self._scope(actor, data.version_id)
+        conversation, history = await self._get_or_create_conversation(
+            actor,
+            conversation_id=data.conversation_id,
+            version_id=data.version_id,
+            first_message=data.message,
+        )
         candidates = await self._candidates(scope)
+        rec_versions = await self._recommended(actor, words(data.message), limit=3)
         recommendations = [
             ChatRecommendation(version_id=item.id, title=item.title, price_tzs=item.price_tzs)
-            for item in await self._recommended(actor, words(data.message), limit=3)
+            for item in rec_versions
         ]
-        if not candidates:
+        suggested_actions = self._suggested_actions_for(rec_versions)
+        assistant_intent = is_assistant_intent(data.message)
+        supports_agent = callable(getattr(self.tutor, "respond", None))
+
+        if not candidates and not (assistant_intent and supports_agent):
+            msg_id = await self._persist_turn(
+                conversation,
+                user_message=data.message,
+                answer=NO_MATERIAL,
+                sources=[],
+                recommendations=recommendations,
+            )
             return Chat(
-                id=uuid.uuid4(), answer=NO_MATERIAL, sources=[], recommendations=recommendations
+                id=msg_id,
+                conversation_id=conversation.id,
+                answer=NO_MATERIAL,
+                sources=[],
+                recommendations=recommendations,
+                suggested_actions=suggested_actions,
             )
 
-        try:
-            [query_vector] = await self.embeddings.embed([data.message], input_type="query")
-            ranked = sorted(
-                ((cosine(query_vector, chunk.embedding), chunk) for chunk in candidates),
-                key=lambda item: item[0],
-                reverse=True,
-            )
-            chosen = [
-                chunk
-                for score, chunk in ranked[: self.settings.ai_top_k]
-                if score >= self.settings.ai_min_similarity
+        tool_chunks: list[KnowledgeChunk] = []
+
+        async def _search_lessons_tool(query: str) -> list[dict[str, Any]]:
+            found = await self._rank_chunks(query, candidates)
+            tool_chunks.extend(found)
+            return [
+                {
+                    "title": c.title,
+                    "version_id": str(c.version_id),
+                    "unit_id": str(c.unit_id),
+                    "text": c.text,
+                }
+                for c in found
             ]
-            if not chosen:
-                return Chat(
-                    id=uuid.uuid4(), answer=NO_MATERIAL, sources=[], recommendations=recommendations
+
+        toolkit = KuaAIToolkit(
+            db=self.db,
+            actor=actor,
+            courses=self.courses,
+            search_lessons=_search_lessons_tool,
+            scoped_version_id=data.version_id,
+        )
+
+        try:
+            chosen = await self._rank_chunks(data.message, candidates) if candidates else []
+            if not chosen and not (assistant_intent and supports_agent):
+                msg_id = await self._persist_turn(
+                    conversation,
+                    user_message=data.message,
+                    answer=NO_MATERIAL,
+                    sources=[],
+                    recommendations=recommendations,
                 )
-            reply = await self.tutor.answer(
-                question=data.message,
-                passages=[Passage(title=chunk.title, text=chunk.text) for chunk in chosen],
-            )
+                return Chat(
+                    id=msg_id,
+                    conversation_id=conversation.id,
+                    answer=NO_MATERIAL,
+                    sources=[],
+                    recommendations=recommendations,
+                    suggested_actions=suggested_actions,
+                )
+
+            passages = [Passage(title=chunk.title, text=chunk.text) for chunk in chosen]
+            if supports_agent:
+                reply = await self.tutor.respond(  # type: ignore[attr-defined]
+                    question=data.message,
+                    passages=passages,
+                    history=history,
+                    tools=TOOL_DEFINITIONS,
+                    tool_executor=toolkit.execute,
+                )
+            else:
+                reply = await self.tutor.answer(question=data.message, passages=passages)
         except AIUnavailableError as exc:
             raise AppError(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -282,11 +624,28 @@ class AIService:
 
         if reply.refused or not reply.text:
             text = REFUSED if reply.refused else NO_MATERIAL
-            return Chat(id=uuid.uuid4(), answer=text, sources=[], recommendations=recommendations)
-        cited = [chosen[i] for i in sorted(reply.cited) if 0 <= i < len(chosen)] or chosen
-        sources: dict[tuple[uuid.UUID, uuid.UUID | None], ChatSource] = {}
+            msg_id = await self._persist_turn(
+                conversation,
+                user_message=data.message,
+                answer=text,
+                sources=[],
+                recommendations=recommendations,
+            )
+            return Chat(
+                id=msg_id,
+                conversation_id=conversation.id,
+                answer=text,
+                sources=[],
+                recommendations=recommendations,
+                suggested_actions=suggested_actions,
+            )
+
+        cited = [chosen[i] for i in sorted(reply.cited) if 0 <= i < len(chosen)] or (
+            chosen if chosen else tool_chunks
+        )
+        sources_map: dict[tuple[uuid.UUID, uuid.UUID | None], ChatSource] = {}
         for chunk in cited:
-            sources.setdefault(
+            sources_map.setdefault(
                 (chunk.unit_id, chunk.resource_id),
                 ChatSource(
                     version_id=chunk.version_id,
@@ -295,11 +654,21 @@ class AIService:
                     title=chunk.title,
                 ),
             )
-        return Chat(
-            id=uuid.uuid4(),
+        sources_list = list(sources_map.values())
+        msg_id = await self._persist_turn(
+            conversation,
+            user_message=data.message,
             answer=reply.text,
-            sources=list(sources.values()),
+            sources=sources_list,
             recommendations=recommendations,
+        )
+        return Chat(
+            id=msg_id,
+            conversation_id=conversation.id,
+            answer=reply.text,
+            sources=sources_list,
+            recommendations=recommendations,
+            suggested_actions=suggested_actions,
         )
 
     # ------------------------------------------------------- recommendations

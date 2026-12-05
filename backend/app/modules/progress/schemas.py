@@ -20,3 +20,14 @@ class Enrollment(BaseModel):
     grade_percent: float | None = None
     enrolled_at: UTCDateTime
     completed_at: UTCDateTime | None = None
+
+
+class UnitEntitlement(BaseModel):
+    """Individually purchased module owned by a learner."""
+
+    id: uuid.UUID
+    version_id: uuid.UUID
+    unit_id: uuid.UUID
+    course_title: str | None = None
+    unit_title: str
+    granted_at: UTCDateTime

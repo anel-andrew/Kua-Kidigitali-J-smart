@@ -15,6 +15,7 @@ from app.core.pagination import PageParams, PaginatedResponse, paginate
 from app.core.permissions import ActorProtocol, UserRole, ensure_active_user, ensure_roles
 from app.database.base import utc_now
 from app.integrations.storage.local import ObjectStorage
+from app.modules.assessments.models import Assessment
 from app.modules.auth.models import User as UserModel
 from app.modules.auth.schemas import User as UserDTO
 from app.modules.content.models import Resource, Unit
@@ -110,12 +111,19 @@ class CourseService:
 
         outline: dict[uuid.UUID, list[OutlineItem]] = defaultdict(list)
         unit_rows = await self.db.execute(
-            select(Unit.version_id, Unit.position, Unit.title)
+            select(Unit.version_id, Unit.id, Unit.position, Unit.title, Unit.price_tzs)
             .where(Unit.version_id.in_(ids))
             .order_by(Unit.version_id, Unit.position)
         )
-        for version_id, position, title in unit_rows.all():
-            outline[version_id].append(OutlineItem(position=position, title=title))
+        for version_id, unit_id, position, title, unit_price in unit_rows.all():
+            outline[version_id].append(
+                OutlineItem(
+                    unit_id=unit_id,
+                    position=position,
+                    title=title,
+                    price_tzs=unit_price,
+                )
+            )
 
         owned: set[uuid.UUID] = set()
         if actor is not None and actor.role == UserRole.LEARNER:
@@ -415,8 +423,13 @@ class CourseService:
 
         unit_rows = (
             await self.db.execute(
-                select(Unit.title, func.count(Resource.id))
+                select(
+                    Unit.title,
+                    func.count(func.distinct(Resource.id)),
+                    func.count(func.distinct(Assessment.id)),
+                )
                 .outerjoin(Resource, Resource.unit_id == Unit.id)
+                .outerjoin(Assessment, Assessment.unit_id == Unit.id)
                 .where(Unit.version_id == version.id)
                 .group_by(Unit.id, Unit.title, Unit.position)
                 .order_by(Unit.position)
@@ -426,10 +439,15 @@ class CourseService:
             errors["units"] = "Add at least one unit before publishing."
         elif version.structure == VersionStructure.STANDALONE and len(unit_rows) != 1:
             errors["units"] = "A standalone course must have exactly one unit."
-        empty_units = [title for title, resource_count in unit_rows if resource_count == 0]
+        empty_units = [
+            title
+            for title, resource_count, assessment_count in unit_rows
+            if resource_count == 0 and assessment_count == 0
+        ]
         if empty_units:
-            errors["resources"] = "Every unit needs at least one resource. Empty: " + ", ".join(
-                empty_units[:10]
+            errors["resources"] = (
+                "Every unit needs at least one resource or assessment. Empty: "
+                + ", ".join(empty_units[:10])
             )
         if errors:
             raise AppError(

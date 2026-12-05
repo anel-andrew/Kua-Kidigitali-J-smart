@@ -9,13 +9,15 @@ from app.modules.content.models import ResourceType
 
 
 class Unit(BaseModel):
-    """Shared API `Unit` DTO. `locked`/`completed` are per-learner (always false for staff)."""
+    """Shared API `Unit` DTO. `locked`/`completed`/`owned` are per-learner (staff see false)."""
 
     id: uuid.UUID
     version_id: uuid.UUID
     title: str
     position: int
     required: bool
+    price_tzs: int | None = None
+    owned: bool = False
     locked: bool = False
     completed: bool = False
 
@@ -26,6 +28,7 @@ class CreateUnitRequest(BaseModel):
     title: NonBlankStr = Field(min_length=1, max_length=200)
     position: int | None = Field(default=None, ge=1, le=10_000)
     required: bool = True
+    price_tzs: int | None = Field(default=None, ge=500, le=100_000_000)
 
 
 class UpdateUnitRequest(BaseModel):
@@ -36,6 +39,7 @@ class UpdateUnitRequest(BaseModel):
     title: NonBlankStr | None = Field(default=None, min_length=1, max_length=200)
     position: int | None = Field(default=None, ge=1, le=10_000)
     required: bool | None = None
+    price_tzs: int | None = Field(default=None, ge=500, le=100_000_000)
 
 
 class Resource(BaseModel):
@@ -56,8 +60,9 @@ class Resource(BaseModel):
 
 
 class CreateResourceRequest(BaseModel):
-    """Fields by type: pdf/video_upload need `file_id`; youtube/drive need `url`; text needs
-    `text`. `transcript` is allowed for video types only."""
+    """Fields by type: `pdf` needs `file_id`; `youtube`/`drive` need `url`; `text` needs `text`.
+    Video lessons come from YouTube links (`video_upload` is disabled). `transcript` is allowed
+    for video link types (`youtube`, `drive`)."""
 
     model_config = ConfigDict(extra="forbid")
 

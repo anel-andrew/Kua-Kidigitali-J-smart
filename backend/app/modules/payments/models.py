@@ -43,6 +43,10 @@ class Payment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("course_versions.id", ondelete="RESTRICT"), index=True, nullable=False
     )
+    # Null = Full Bundle purchase of `version_id`; set = Individual Module purchase of `unit_id`.
+    unit_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("units.id", ondelete="RESTRICT"), index=True, nullable=True
+    )
     amount_tzs: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="TZS")
     status: Mapped[PaymentStatus] = mapped_column(

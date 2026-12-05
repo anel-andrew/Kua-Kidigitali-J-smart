@@ -45,7 +45,9 @@ async def create_payment(
     service: ServiceDep,
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=100)],
 ) -> Payment:
-    payment, created = await service.create(actor, payload.version_id, idempotency_key)
+    payment, created = await service.create(
+        actor, payload.version_id, idempotency_key, unit_id=payload.unit_id
+    )
     if not created:
         response.status_code = status.HTTP_200_OK
     return payment

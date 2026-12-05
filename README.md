@@ -13,7 +13,7 @@ A Swahili-language learning platform that teaches **Tanzanian entrepreneurs digi
 |---|---|
 | Frontend | Next.js (separate developer; consumes the shared API contract) |
 | Backend | FastAPI (Python 3.12+), async SQLAlchemy 2.0, psycopg 3, Alembic, in [`backend/`](backend/) |
-| Database | PostgreSQL |
+| Database | Neon PostgreSQL 18 (`aws-eu-central-1`) |
 | Integrations | Snippe payments · private file storage · Claude (answers) + Voyage (embeddings), each behind a backend adapter |
 
 ## Repository layout
@@ -43,11 +43,11 @@ A Swahili-language learning platform that teaches **Tanzanian entrepreneurs digi
 
 ## Setup
 
-Requires Python 3.12+ and PostgreSQL.
+Requires Python 3.12+ and a Neon PostgreSQL 18 connection string (raw `postgresql://...` URLs from the Neon Console work directly and are normalized to `postgresql+psycopg://`).
 
 ```bash
 cd backend
-cp .env.example .env                       # fill in local values; never commit .env
+cp .env.example .env                       # set DATABASE_URL from Neon; never commit .env
 python -m venv .venv
 .venv/Scripts/pip install -e ".[dev]"      # Linux/macOS: .venv/bin/pip
 alembic upgrade head                       # create the schema in DATABASE_URL
@@ -65,7 +65,7 @@ uvicorn app.main:app --reload --loop asyncio:SelectorEventLoop
 
 ```bash
 pytest                                                          # all tests, in-memory SQLite
-TEST_DATABASE_URL=postgresql+psycopg://USER@localhost:5432/kk_test pytest   # same suite on PostgreSQL
+TEST_DATABASE_URL="postgresql+psycopg://USER:PASSWORD@ep-example.eu-central-1.aws.neon.tech/kua_kidijitali_test?sslmode=require" pytest   # same suite on Neon PostgreSQL 18
 alembic check                                                   # models and migrations agree
 ruff check . && ruff format --check .                           # lint and format
 ```
@@ -100,7 +100,7 @@ Every endpoint is under `/api/v1` and is documented interactively at `http://loc
 | 1 | admin | `POST /auth/login` | Get a token |
 | 2 | admin | `POST /users` with `role: tutor` | Create a tutor account |
 | 3 | tutor | `POST /courses` | Creates the course and its first **draft** version (edition) |
-| 4 | tutor | `POST /versions/{id}/units`, `POST /units/{id}/resources` | Add units and lessons (text, PDF, video, YouTube/Drive links) |
+| 4 | tutor | `POST /versions/{id}/units`, `POST /units/{id}/resources` | Add units and lessons (text, PDF, YouTube/Drive links) |
 | 5 | tutor | `POST /units/{id}/assessments` | Optional MCQ, practical work or exercise |
 | 6 | tutor | `POST /versions/{id}/publish` | Validated (title, price, units with content); appears in the catalogue |
 | 7 | tutor | `POST /versions/{id}/knowledge-reindex` | Builds the AI tutor's index for this version |
@@ -209,4 +209,4 @@ If the webhook never arrives, `python scripts/reconcile_payments.py` asks Snippe
 - **Pass-to-progress policy** (decided 2026-12-02, MEMORY D2): a required assessment with a pass mark blocks its unit until the learner passes. It stops blocking (recorded as not passed) once the learner has no attempts left or the deadline has passed. Optional work never blocks.
 - **AI provider** (decided 2026-12-02, MEMORY D4): Claude (`claude-opus-5-5`) answers from Voyage (`voyage-4`) embeddings stored in PostgreSQL. Retrieval is limited to the learner's owned versions and unlocked units.
 - **Active learners** (decided 2026-12-02, MEMORY D7): a learning action in the last 30 days.
-- **Hosting:** _TBD, see MEMORY D3_. **Snippe authentication:** decided, see MEMORY D5.
+- **Hosting (MEMORY D3):** Database on **Neon PostgreSQL 18** (`aws-eu-central-1`); app compute target _TBD_. **Snippe authentication:** decided, see MEMORY D5.

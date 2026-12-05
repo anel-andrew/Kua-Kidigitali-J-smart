@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Kua Kidijitali** (by JSmart DigiTech) is a learning platform that teaches Tanzanian entrepreneurs digital skills in Swahili. Learners take free or paid courses, complete assessments, build a portfolio, and ask an AI tutor that is grounded only in content they are entitled to.
 
-- **Stack:** Next.js (frontend) → **FastAPI** (backend, Python) → **PostgreSQL**. The backend has adapters for **Snippe** (payments), private object storage and an AI provider.
+- **Stack:** Next.js (frontend) → **FastAPI** (backend, Python) → **Neon PostgreSQL 18**. The backend has adapters for **Snippe** (payments), private object storage and an AI provider.
 - **Roles:**
   - `super_admin` manages everything.
   - `tutor` manages only assigned courses and their learners.
@@ -40,7 +40,7 @@ alembic check                                                   # fail if models
 uvicorn app.main:app --reload --loop asyncio:SelectorEventLoop  # dev server at /api/v1 (docs: /api/v1/docs)
 pytest                                                          # all tests (in-memory SQLite by default)
 pytest tests/test_auth_acceptance.py::test_learner_cannot_self_promote   # a single test
-TEST_DATABASE_URL=postgresql+psycopg://USER@localhost:5432/kk_test pytest  # same suite on PostgreSQL
+TEST_DATABASE_URL="postgresql+psycopg://USER:PASSWORD@ep-example.eu-central-1.aws.neon.tech/kua_kidijitali_test?sslmode=require" pytest  # same suite on Neon PostgreSQL 18
 ruff check . && ruff format --check .                           # lint + format
 python scripts/export_openapi.py                                # regenerate docs/openapi.json
 npx openapi-typescript@7.13.0 ../docs/openapi.json -o ../docs/api-types.d.ts   # regenerate TS types
@@ -77,7 +77,7 @@ The detail is in [SECURITY.md](SECURITY.md) and [ARCHITECTURE.md](ARCHITECTURE.m
 5. **Never expose correct MCQ answers to learners**, and never show draft reviews to learners.
 6. **AI retrieval filters by authorized versions and unlocked units *before* calling the provider.** Locked courses are recommended from public metadata only.
 7. **No secrets in logs, in code, or in `NEXT_PUBLIC_*` variables.** Never invent provider credentials. Never put real learner data in the repo.
-8. **No unapproved features.** This release has no general messaging, no OAuth tool integrations, no AI-generated assessments and no certificates.
+8. **No unapproved features.** This release has no general messaging, no OAuth tool integrations, and no AI-generated official assessments. (Individual module purchases and Auto-Certificate PDFs were approved on 2026-12-05.)
 
 ## Conventions
 
