@@ -171,3 +171,7 @@ htmlcov/
 
 # Local file storage (backend dev/test uploads)
 backend/var/
+
+# Local-only seed inputs: the real course catalogue (unlisted lesson video IDs) and the demo password
+backend/scripts/catalogue.local.json
+backend/scripts/.demo-password

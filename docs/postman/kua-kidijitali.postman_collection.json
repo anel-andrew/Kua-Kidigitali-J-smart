@@ -496,6 +496,25 @@
           }
         },
         {
+          "name": "Tutors assigned to a course (super_admin or an assigned tutor)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/courses/{{courseId}}/tutors",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses",
+                "{{courseId}}",
+                "tutors"
+              ]
+            },
+            "description": "Tutors assigned to a course (super_admin or an assigned tutor)"
+          }
+        },
+        {
           "name": "Replace a course's tutor assignments (super_admin)",
           "request": {
             "method": "PUT",
@@ -2359,6 +2378,59 @@
               ]
             },
             "description": "Per-version learning analytics (course staff)"
+          }
+        },
+        {
+          "name": "Learners enrolled in a version, with progress and grade (course staff)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/versions/{{versionId}}/learners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "versions",
+                "{{versionId}}",
+                "learners"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "1-indexed page number",
+                  "disabled": true
+                },
+                {
+                  "key": "page_size",
+                  "value": "20",
+                  "description": "Items per page (max 100)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Learners enrolled in a version, with progress and grade (course staff)"
+          }
+        },
+        {
+          "name": "One learner's units and attempts in a version (course staff)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/versions/{{versionId}}/learners/{learner_id}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "versions",
+                "{{versionId}}",
+                "learners",
+                "{learner_id}"
+              ]
+            },
+            "description": "One learner's units and attempts in a version (course staff)"
           }
         }
       ]

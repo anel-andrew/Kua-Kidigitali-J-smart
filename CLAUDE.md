@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - `super_admin` manages everything.
   - `tutor` manages only assigned courses and their learners.
   - `learner` sees only their own records.
-- **This repo:** the backend lives in `backend/`. The Next.js frontend is built by a second developer and shares the API contract in [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
+- **This repo:** the backend lives in `backend/` and the Next.js frontend in `frontend/` (commands and structure: [frontend/README.md](frontend/README.md)). They share the API contract in [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
 
 ## Source of truth
 

@@ -3,7 +3,7 @@
 Every change must preserve these rules. They come from Blueprint v4. The rule throughout: **authorization is enforced on the server, on every request, before any mutation.** Never rely on the client, a hidden UI element, or an AI prompt.
 
 ## Reporting
-This is a private pre-release project. Report suspected vulnerabilities directly to the backend and frontend developers. Do not open public issues that contain exploit details or learner data.
+This repository is public. Report suspected vulnerabilities privately to the maintainers (GitHub: Security > Report a vulnerability, or a direct message to the backend and frontend developers). Do not open public issues that contain exploit details or learner data.
 
 ## 1. Authentication & sessions (BE-01)
 - Normalize email (trim + lowercase) before lookup and uniqueness checks.
@@ -64,7 +64,8 @@ This is a private pre-release project. Report suspected vulnerabilities directly
 ## 7. Secrets & configuration
 - Secrets come only from environment variables. `backend/.env.example` holds **placeholders only**.
 - Never commit `.env` files, keys, tokens or real credentials, and never invent provider credentials.
-- The frontend may hold only non-secret `NEXT_PUBLIC_*` values (e.g. `NEXT_PUBLIC_API_BASE_URL`).
+- The frontend holds no secrets. It uses one server-side setting, `API_ORIGIN`, and no `NEXT_PUBLIC_*` values; if one is ever added it must be non-secret.
+- Unlisted lesson video IDs and demo passwords stay out of the repository (`backend/scripts/catalogue.local.json` and `.demo-password` are git-ignored).
 - Use explicit CORS origins (no `*` with credentials), and HTTPS in every deployed environment.
 
 ## 8. Data protection & logging
@@ -75,7 +76,7 @@ This is a private pre-release project. Report suspected vulnerabilities directly
 ## 9. Required security tests (minimum)
 - [x] Learner self-promotion is rejected
 - [x] Refresh-token replay is rejected
-- [ ] A tutor cannot touch an unassigned course, cannot see its learners, and cannot see platform revenue
+- [x] A tutor cannot touch an unassigned course, cannot see its learners, and cannot see platform revenue
 - [ ] A direct request for a locked resource is denied
 - [ ] Cross-learner file access and expired signed URLs are denied
 - [ ] Learner responses contain no correct answers

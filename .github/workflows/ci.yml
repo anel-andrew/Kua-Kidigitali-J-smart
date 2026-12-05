@@ -94,3 +94,28 @@ jobs:
             echo "::error::docs/api-types.d.ts is stale. Run: npx openapi-typescript@7.13.0 docs/openapi.json -o docs/api-types.d.ts"
             exit 1
           }
+
+  frontend:
+    name: Frontend (lint, types, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      # Reads the pnpm version from frontend/package.json ("packageManager").
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
