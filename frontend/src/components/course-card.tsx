@@ -8,13 +8,22 @@ import type { VersionSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Kanga } from "@/components/kanga";
 
+// Local copies of the launch courses' first lesson thumbnails keep unlisted video links private.
+const launchCovers: Record<string, string> = {
+  "d2c2e2dd-4183-4843-b45d-2afd4e41fa4c": "/images/course-covers/business-opportunities.jpg",
+  "e1494129-0007-4561-820b-4dd7c6ae46c2": "/images/course-covers/business-goals.jpg",
+  "e3ea453a-461d-4810-bdcd-fef6a0990ec1": "/images/course-covers/digital-marketing.jpg",
+  "79a75b84-ec7b-4116-91ab-ad9c49c731ff": "/images/course-covers/graphic-design.jpg",
+};
+
 export function CourseCover({ version, className }: { version: VersionSummary; className?: string }) {
+  const cover = version.thumbnail_url ?? launchCovers[version.course_id];
   return (
     <div className={cn("relative aspect-[5/3] overflow-hidden bg-anga", className)}>
-      {version.thumbnail_url ? (
-        // Signed, short-lived URL from the API; next/image cannot cache it.
+      {cover ? (
+        // Uploaded covers use short-lived signed URLs.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={version.thumbnail_url} alt="" className="h-full w-full object-cover" />
+        <img src={cover} alt="" className="h-full w-full object-cover" />
       ) : (
         <Kanga seed={version.course_id} />
       )}
