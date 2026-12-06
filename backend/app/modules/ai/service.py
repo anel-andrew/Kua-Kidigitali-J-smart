@@ -225,7 +225,9 @@ class AIService:
             elif resource.type == ResourceType.PDF and resource.file_id is not None:
                 stored = await self.db.get(StoredFile, resource.file_id)
                 if stored is not None and stored.status == FileStatus.READY:
-                    body = extract_pdf_text(self.storage.local_path(stored.object_key))
+                    pdf_path = await self.storage.materialize(stored.object_key)
+                    if pdf_path is not None:
+                        body = extract_pdf_text(pdf_path)
             elif resource.transcript:
                 body = resource.transcript
 
