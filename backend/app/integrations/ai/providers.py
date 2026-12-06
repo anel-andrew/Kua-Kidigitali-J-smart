@@ -39,6 +39,7 @@ SYSTEM_PROMPT = (
 
 _MAX_TOOL_ROUNDS = 3
 _CITATION_RE = re.compile(r"\[(\d+)\]")
+_RETRY_ELSEWHERE = frozenset({404, 408, 429})
 
 
 class AIUnavailableError(Exception):
@@ -237,9 +238,11 @@ class OpenRouterChat:
                 transport=self._transport,
                 headers=_openrouter_headers(self._settings),
             ) as client:
+                model = self._settings.openrouter_model
+                fallback = self._settings.openrouter_fallback_model
                 for round_idx in range(_MAX_TOOL_ROUNDS + 1):
                     body: dict[str, Any] = {
-                        "model": self._settings.openrouter_model,
+                        "model": model,
                         "messages": messages,
                         "temperature": 0.2,
                     }
@@ -248,6 +251,21 @@ class OpenRouterChat:
                         body["tool_choice"] = "auto"
 
                     response = await client.post("/chat/completions", json=body)
+                    if (
+                        fallback
+                        and model != fallback
+                        and (
+                            response.status_code in _RETRY_ELSEWHERE or response.status_code >= 500
+                        )
+                    ):
+                        # Retired (404), rate-limited (429) or down: finish on the fallback model.
+                        logger.warning(
+                            "OpenRouter chat returned %s; retrying on the fallback model",
+                            response.status_code,
+                        )
+                        model = fallback
+                        body["model"] = model
+                        response = await client.post("/chat/completions", json=body)
                     if response.status_code >= 400:
                         logger.warning("OpenRouter chat returned %s", response.status_code)
                         raise AIUnavailableError(
