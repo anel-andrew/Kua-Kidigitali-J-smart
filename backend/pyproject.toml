@@ -24,6 +24,7 @@ dependencies = [
     "pypdf>=5.0.0",
     "reportlab>=4.2.0",
     "vercel-blob>=0.6.2",
+    "boto3>=1.36.0",
 ]
 
 [project.optional-dependencies]
