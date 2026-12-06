@@ -6,6 +6,7 @@ the API's signed, short-lived `/files/{id}/content` link, which reads the bytes 
 store. Credentials come from the environment (`BLOB_READ_WRITE_TOKEN`, set by Vercel when the
 store is connected to the project).
 """
+
 from __future__ import annotations
 
 import os
