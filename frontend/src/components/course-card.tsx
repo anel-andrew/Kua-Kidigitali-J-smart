@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { tr } from "@/lib/i18n";
 import { Check, ListOrdered } from "@/components/icons";
@@ -8,7 +9,9 @@ import type { VersionSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Kanga } from "@/components/kanga";
 
-// Local copies of the launch courses' first lesson thumbnails keep unlisted video links private.
+// Covers ship with the site as static files, so they load without the file store and never
+// expire. Local copies of the launch courses' first lesson thumbnails keep unlisted video links
+// private.
 const launchCovers: Record<string, string> = {
   "d2c2e2dd-4183-4843-b45d-2afd4e41fa4c": "/images/course-covers/business-opportunities.jpg",
   "e1494129-0007-4561-820b-4dd7c6ae46c2": "/images/course-covers/business-goals.jpg",
@@ -16,14 +19,43 @@ const launchCovers: Record<string, string> = {
   "79a75b84-ec7b-4116-91ab-ad9c49c731ff": "/images/course-covers/graphic-design.jpg",
 };
 
+// Course IDs differ between databases, so a course is also matched by how its title starts.
+const coversByTitle: [string, string][] = [
+  ["Kutambua Fursa", "/images/course-covers/business-opportunities.jpg"],
+  ["Kuweka Malengo", "/images/course-covers/business-goals.jpg"],
+  ["Digital Marketing", "/images/course-covers/digital-marketing.jpg"],
+  ["Graphic Design", "/images/course-covers/graphic-design.jpg"],
+  ["Artificial Intelligence", "/images/course-covers/ai.jpg"],
+  ["Uza kwa WhatsApp", "/images/course-covers/whatsapp.jpg"],
+  ["Pokea malipo", "/images/course-covers/payments.jpg"],
+  ["Matangazo ya Instagram", "/images/course-covers/instagram.jpg"],
+];
+
+function staticCover(version: VersionSummary): string | undefined {
+  const title = version.title ?? "";
+  return (
+    launchCovers[version.course_id] ?? coversByTitle.find(([start]) => title.startsWith(start))?.[1]
+  );
+}
+
 export function CourseCover({ version, className }: { version: VersionSummary; className?: string }) {
-  const cover = version.thumbnail_url ?? launchCovers[version.course_id];
+  // Static cover first, then an uploaded one (a short-lived signed URL), then the pattern.
+  const covers = [staticCover(version), version.thumbnail_url].filter(
+    (src): src is string => Boolean(src),
+  );
+  const [failed, setFailed] = useState<string[]>([]);
+  const cover = covers.find((src) => !failed.includes(src));
   return (
     <div className={cn("relative aspect-[5/3] overflow-hidden bg-anga", className)}>
       {cover ? (
-        // Uploaded covers use short-lived signed URLs.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={cover} alt="" className="h-full w-full object-cover" />
+        <img
+          key={cover}
+          src={cover}
+          alt=""
+          className="h-full w-full object-cover"
+          onError={() => setFailed((seen) => [...seen, cover])}
+        />
       ) : (
         <Kanga seed={version.course_id} />
       )}
