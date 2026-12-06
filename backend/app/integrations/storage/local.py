@@ -124,6 +124,20 @@ def get_storage(settings: Annotated[Settings, Depends(get_settings)]) -> ObjectS
             base_url=settings.public_api_base_url,
             api_prefix=settings.api_v1_prefix,
         )
+    if settings.storage_backend == "s3":
+        from app.integrations.storage.s3 import S3Storage
+
+        return S3Storage(
+            cache_root=Path(settings.blob_cache_dir),
+            bucket=settings.storage_bucket,
+            endpoint_url=settings.storage_s3_endpoint_url,
+            region=settings.storage_s3_region,
+            access_key_id=settings.storage_s3_access_key_id,
+            secret_access_key=settings.storage_s3_secret_access_key,
+            secret_key=settings.secret_key,
+            base_url=settings.public_api_base_url,
+            api_prefix=settings.api_v1_prefix,
+        )
     return LocalDiskStorage(
         root=Path(settings.local_storage_dir),
         secret_key=settings.secret_key,
