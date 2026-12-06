@@ -157,5 +157,5 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_payments_unit_id"), table_name="payments")
     op.drop_column("payments", "unit_id")
 
-    op.drop_constraint("ck_units_unit_price_tzs_minimum", "units", type_="check")
+    op.drop_constraint(op.f("ck_units_unit_price_tzs_minimum"), "units", type_="check")
     op.drop_column("units", "price_tzs")
