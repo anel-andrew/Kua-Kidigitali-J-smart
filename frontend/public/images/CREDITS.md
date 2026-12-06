@@ -18,3 +18,6 @@ Photos are from [Unsplash](https://unsplash.com), free to use under the
 
 Most photos show identifiable people. The Unsplash License does not include a model release, so
 replace them with JSmart's own photos before using them in paid advertising.
+
+`course-covers/ai.jpg`, `whatsapp.jpg`, `payments.jpg` and `instagram.jpg` are copies of the photos
+credited in `backend/scripts/assets/covers/CREDITS.md`.
