@@ -80,9 +80,16 @@ class Settings(BaseSettings):
     storage_bucket: str = ""
 
     # File storage (BE-04). "local" keeps private objects on disk and serves them only through
-    # signed, short-lived API links; an object-store adapter can replace it later (MEMORY D13).
-    storage_backend: Literal["local"] = "local"
+    # signed, short-lived API links. "vercel_blob" keeps them in a Vercel Blob store instead
+    # (needed on Vercel, where the function disk is not persistent) and serves them through the
+    # same signed links (MEMORY D13). It reads BLOB_READ_WRITE_TOKEN from the environment.
+    storage_backend: Literal["local", "vercel_blob"] = "local"
     local_storage_dir: str = "var/storage"
+    # Must match the access mode the Blob store was created with. Keep it private: the store
+    # holds learner submissions and paid resources.
+    blob_access: Literal["private", "public"] = "private"
+    # Scratch copy of objects being uploaded or served; safe to lose at any time.
+    blob_cache_dir: str = "/tmp/kk-blob-cache"
     public_api_base_url: str = "http://localhost:8000"
     file_url_expire_seconds: int = 300
     max_thumbnail_bytes: int = 5 * 1024 * 1024
