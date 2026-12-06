@@ -349,7 +349,7 @@ async def test_openrouter_adapters_tool_calling_embeddings_and_missing_key() -> 
     cfg = Settings(
         ai_provider="openrouter",
         openrouter_api_key="sk-or-test-key",
-        openrouter_model="meta-llama/llama-3.3-70b-instruct:free",
+        openrouter_model="google/gemma-4-31b-it:free",
         openrouter_embedding_model="baai/bge-m3",
     )
 
@@ -371,3 +371,40 @@ async def test_openrouter_adapters_tool_calling_embeddings_and_missing_key() -> 
     assert executed == [("get_platform_guide", {"topic": "payments"})]
     assert reply.text == "Unalipia kupitia Snippe [1]."
     assert reply.cited == {0}
+
+
+async def test_openrouter_chat_falls_back_when_the_model_is_retired() -> None:
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        model = json.loads(request.content)["model"]
+        asked.append(model)
+        if model == "vendor/retired:free":
+            return httpx.Response(404, json={"error": {"message": "No endpoints found"}})
+        return httpx.Response(
+            200, json={"choices": [{"message": {"role": "assistant", "content": "Karibu."}}]}
+        )
+
+    cfg = Settings(
+        ai_provider="openrouter",
+        openrouter_api_key="sk-or-test-key",
+        openrouter_model="vendor/retired:free",
+        openrouter_fallback_model="openrouter/free",
+    )
+    reply = await OpenRouterChat(cfg, transport=httpx.MockTransport(handler)).respond(
+        question="Habari"
+    )
+    assert reply.text == "Karibu."
+    assert asked == ["vendor/retired:free", "openrouter/free"]
+
+    # A bad key (401) is not retried, and with no fallback the first failure is final.
+    asked.clear()
+    denied = httpx.MockTransport(lambda request: httpx.Response(401, json={}))
+    with pytest.raises(AIUnavailableError):
+        await OpenRouterChat(cfg, transport=denied).respond(question="Habari")
+    no_fallback = cfg.model_copy(update={"openrouter_fallback_model": ""})
+    with pytest.raises(AIUnavailableError):
+        await OpenRouterChat(no_fallback, transport=httpx.MockTransport(handler)).respond(
+            question="Habari"
+        )
+    assert asked == ["vendor/retired:free"]

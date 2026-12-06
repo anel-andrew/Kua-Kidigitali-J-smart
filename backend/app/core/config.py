@@ -63,7 +63,10 @@ class Settings(BaseSettings):
     ai_provider: Literal["openrouter", "anthropic"] = "openrouter"
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    openrouter_model: str = "meta-llama/llama-3.3-70b-instruct:free"
+    openrouter_model: str = "google/gemma-4-31b-it:free"
+    # Tried once when the main model is retired, rate-limited or down. OpenRouter's free models
+    # come and go; "openrouter/free" routes to whichever free model is available. Empty disables.
+    openrouter_fallback_model: str = "openrouter/free"
     openrouter_embedding_model: str = "baai/bge-m3"
     openrouter_site_url: str = "http://localhost:3000"
     openrouter_app_name: str = "Kua Kidijitali (KUA AI)"
