@@ -83,7 +83,14 @@ class Settings(BaseSettings):
     # signed, short-lived API links. "vercel_blob" keeps them in a Vercel Blob store instead
     # (needed on Vercel, where the function disk is not persistent) and serves them through the
     # same signed links (MEMORY D13). It reads BLOB_READ_WRITE_TOKEN from the environment.
-    storage_backend: Literal["local", "vercel_blob"] = "local"
+    # "s3" keeps them in an S3-compatible bucket (Neon Object Storage), again behind the same
+    # signed links, using STORAGE_BUCKET and the STORAGE_S3_* settings below.
+    storage_backend: Literal["local", "vercel_blob", "s3"] = "local"
+    # Deliberately not the AWS_* names: the SDK would otherwise sign any real AWS call with them.
+    storage_s3_endpoint_url: str = ""
+    storage_s3_region: str = ""
+    storage_s3_access_key_id: str = ""
+    storage_s3_secret_access_key: str = ""
     local_storage_dir: str = "var/storage"
     # Must match the access mode the Blob store was created with. Keep it private: the store
     # holds learner submissions and paid resources.
@@ -125,6 +132,20 @@ class Settings(BaseSettings):
             raise ValueError(
                 "SECRET_KEY must be at least 32 characters when set (leave it unset locally)."
             )
+        if self.storage_backend == "s3":
+            missing = [
+                name.upper()
+                for name in (
+                    "storage_bucket",
+                    "storage_s3_endpoint_url",
+                    "storage_s3_region",
+                    "storage_s3_access_key_id",
+                    "storage_s3_secret_access_key",
+                )
+                if not getattr(self, name)
+            ]
+            if missing:
+                raise ValueError(f"STORAGE_BACKEND=s3 also needs: {', '.join(missing)}.")
         if self.environment in ("staging", "production"):
             if not self.cookie_secure:
                 raise ValueError("COOKIE_SECURE must be true in staging and production.")
