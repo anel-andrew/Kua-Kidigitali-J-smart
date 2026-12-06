@@ -286,7 +286,7 @@ class FileService:
         file = await self.db.get(StoredFile, file_id)
         if file is None or file.status != FileStatus.READY:
             raise _not_found()
-        path = self.storage.local_path(file.object_key)
-        if not path.is_file():
+        path = await self.storage.materialize(file.object_key)
+        if path is None:
             raise _not_found()
         return file, path

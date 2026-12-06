@@ -37,6 +37,10 @@ class ObjectStorage(Protocol):
 
     def local_path(self, key: str) -> Path: ...
 
+    async def materialize(self, key: str) -> Path | None:
+        """A readable local file holding the object's bytes, or None if the object is gone."""
+        ...
+
     def signed_url(self, *, file_id: uuid.UUID, expires_at: datetime) -> str: ...
 
     def verify_signature(self, *, file_id: uuid.UUID, expires: int, signature: str) -> bool: ...
@@ -86,6 +90,10 @@ class LocalDiskStorage:
     async def delete(self, key: str) -> None:
         self.local_path(key).unlink(missing_ok=True)
 
+    async def materialize(self, key: str) -> Path | None:
+        path = self.local_path(key)
+        return path if path.is_file() else None
+
     def _sign(self, file_id: uuid.UUID, expires: int) -> str:
         message = f"{file_id}:{expires}".encode()
         return hmac.new(self._signing_key, message, hashlib.sha256).hexdigest()
@@ -105,6 +113,17 @@ class LocalDiskStorage:
 
 
 def get_storage(settings: Annotated[Settings, Depends(get_settings)]) -> ObjectStorage:
+    if settings.storage_backend == "vercel_blob":
+        # Imported here so local development and tests do not need the Vercel SDK installed.
+        from app.integrations.storage.vercel_blob import VercelBlobStorage
+
+        return VercelBlobStorage(
+            cache_root=Path(settings.blob_cache_dir),
+            access=settings.blob_access,
+            secret_key=settings.secret_key,
+            base_url=settings.public_api_base_url,
+            api_prefix=settings.api_v1_prefix,
+        )
     return LocalDiskStorage(
         root=Path(settings.local_storage_dir),
         secret_key=settings.secret_key,
