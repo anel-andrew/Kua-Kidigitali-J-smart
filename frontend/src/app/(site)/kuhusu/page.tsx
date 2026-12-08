@@ -25,7 +25,13 @@ export default function AboutPage() {
             </p>
           </div>
           <div className="aspect-[5/3] overflow-hidden rounded-3xl shadow-[0_30px_60px_-25px_rgba(24,37,120,0.55)]">
-            <Photo src="/images/about.jpg" alt={tr("Mwanamke akiuza ndizi sokoni Tanzania", "A woman selling bananas at a market in Tanzania")} />
+            <Photo
+              src="/images/about.jpg"
+              alt={tr(
+                "Wajasiriamali wawili wenye furaha wakitumia simu zao na taa ya kurekodia kwenye duka lao la nguo",
+                "Two smiling entrepreneurs using their phones with a ring light in their clothing shop",
+              )}
+            />
           </div>
         </div>
       </section>

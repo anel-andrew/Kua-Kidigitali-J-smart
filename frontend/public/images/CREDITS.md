@@ -8,9 +8,9 @@ Photos are from [Unsplash](https://unsplash.com), free to use under the
 | `login.jpg` | Vitaly Gariev | https://unsplash.com/photos/KoPq2yXjhAs | Log in |
 | `register.jpg` | Ahmed Nasiru | https://unsplash.com/photos/Sl-LrWJNXV8 | Sign up |
 | `complete.jpg` | Ahmed Nasiru | https://unsplash.com/photos/86h-VV5jYmg | Course completed |
-| `about.jpg` | David Cashbaugh (Tanzanian market) | https://unsplash.com/photos/wRp2Sh1Uzck | About |
 | `not-found.jpg` | Jeroen Overschie | https://unsplash.com/photos/EwMfBhw3iQ0 | Page not found |
-| `hero-trader.jpg` | Paul Abraham (Bagamoyo, Tanzania) | https://unsplash.com/photos/xVkXULWtBAA | Home hero |
+
+`hero-trader.jpg` (Home hero) and `about.jpg` (About hero) were supplied by the project team.
 
 `team/johanitha-jeremiah.jpg` is cropped from the thumbnail of JSmart DigiTech's own YouTube video of the UTV feature, which names her.
 
